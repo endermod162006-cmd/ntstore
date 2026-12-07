@@ -1,0 +1,57 @@
+/* T-clothes design tokens — see ../COLOR_SYSTEM.md for the full palette rules. */
+:root {
+  color-scheme: light;
+
+  /* Brand palette */
+  --brand-emerald: #0F9D7A;
+  --brand-jade: #31B39B;
+  --brand-turquoise: #5CC8C0;
+  --brand-pink: #F4A7C5;
+  --brand-green: #8FD6A3;
+
+  /* Surfaces and text */
+  --bg-primary: #F7FBF9;
+  --bg-secondary: #EAF6F1;
+  --surface-card: #FFFFFF;
+  --border-subtle: #CFE4DA;
+  --border-control: #607F73;
+  --text-primary: #16352C;
+  --text-secondary-original: #5F7A71;
+  --text-secondary: #526D64;
+
+  /* Actions */
+  --accent-primary: #0B7F61;
+  --accent-hover: #086B52;
+  --accent-active: #08674F;
+  --accent-soft: var(--bg-secondary);
+  --on-accent: #FFFFFF;
+  --focus-ring: var(--accent-hover);
+  --accent-secondary: var(--brand-jade);
+  --accent-tertiary: var(--brand-turquoise);
+  --accent-soft-pink: var(--brand-pink);
+  --accent-soft-green: var(--brand-green);
+
+  /* Semantic feedback */
+  --promo-text: #9D174D;
+  --promo-bg: #FDE7EF;
+  --success-text: #166534;
+  --success-bg: #E6F6E9;
+  --info-text: #155E63;
+  --info-bg: #DDF5F2;
+  --warning-text: #92400E;
+  --warning-bg: #FEF3C7;
+  --danger-text: #B42318;
+  --danger-bg: #FEE4E2;
+  --disabled-bg: #E3ECE7;
+  --disabled-text: var(--text-secondary);
+
+  /* Layout and surfaces */
+  --container-width: 1360px;
+  --page-gutter: clamp(16px, 3.2vw, 40px);
+  --radius-control: 12px;
+  --radius-card: 16px;
+  --radius-panel: 24px;
+  --shadow-card: 0 4px 18px rgb(22 53 44 / 6%);
+  --shadow-raised: 0 14px 38px rgb(22 53 44 / 12%);
+  --transition-fast: 180ms ease;
+}
