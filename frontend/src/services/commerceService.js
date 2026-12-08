@@ -1,9 +1,17 @@
 import { supabase } from './supabaseClient'
 import { parseVariantAttributes } from '../utils/productCode'
 
+const productImageBucket = import.meta.env.VITE_SUPABASE_PRODUCT_BUCKET?.trim() || 'product-images'
+
 function client() {
   if (!supabase) throw new Error('Supabase chưa được cấu hình.')
   return supabase
+}
+
+export function resolveProductImageUrl(path) {
+  if (!path) return ''
+  if (/^https?:\/\//i.test(path)) return path
+  return client().storage.from(productImageBucket).getPublicUrl(path).data.publicUrl
 }
 
 export async function listCategories(storeId) {
@@ -30,7 +38,8 @@ export async function saveCategory(storeId, values, categoryId = null) {
 
 export async function listManagedProducts(storeId) {
   const api = client()
-  const [{ data: products, error: productError }, categories] = await Promise.all([
+  const [{ data: store }, { data: products, error: productError }, categories] = await Promise.all([
+    api.from('stores').select('id, name, slug').eq('id', storeId).maybeSingle(),
     api.from('products').select('id, store_id, category_id, product_code, name, slug, description, price, compare_at_price, status, created_at')
       .eq('store_id', storeId).order('created_at', { ascending: false }),
     listCategories(storeId),
@@ -38,12 +47,20 @@ export async function listManagedProducts(storeId) {
   if (productError) throw productError
   const ids = (products || []).map((item) => item.id)
   let variants = []
+  let images = []
   if (ids.length) {
-    const { data, error } = await api.from('product_variants')
-      .select('id, product_id, sku, attributes, price_override, is_active')
-      .in('product_id', ids).order('sku')
-    if (error) throw error
-    variants = data || []
+    const [variantResult, imageResult] = await Promise.all([
+      api.from('product_variants')
+        .select('id, product_id, sku, attributes, price_override, is_active')
+        .in('product_id', ids).order('sku'),
+      api.from('product_images')
+        .select('id, product_id, storage_path, alt_text, sort_order')
+        .in('product_id', ids).order('sort_order', { ascending: true }),
+    ])
+    if (variantResult.error) throw variantResult.error
+    if (imageResult.error) throw imageResult.error
+    variants = variantResult.data || []
+    images = imageResult.data || []
   }
   const categoryById = new Map(categories.map((category) => [category.id, category]))
   const variantsByProduct = new Map()
@@ -52,13 +69,72 @@ export async function listManagedProducts(storeId) {
     group.push(variant)
     variantsByProduct.set(variant.product_id, group)
   }
+  const imagesByProduct = new Map()
+  for (const image of images) {
+    const group = imagesByProduct.get(image.product_id) || []
+    group.push({ ...image, url: resolveProductImageUrl(image.storage_path) })
+    imagesByProduct.set(image.product_id, group)
+  }
   return {
+    store: store || null,
     categories,
     products: (products || []).map((product) => ({
       ...product,
       category: categoryById.get(product.category_id),
       variants: variantsByProduct.get(product.id) || [],
+      images: imagesByProduct.get(product.id) || [],
     })),
+  }
+}
+
+export async function uploadProductImage({ storeId, productId, file, altText = '', sortOrder = 0 }) {
+  const api = client()
+  const safeName = String(file?.name || 'product.png')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'product.png'
+  const storagePath = `${storeId}/${productId}/${Date.now()}-${safeName}`
+
+  const { error: uploadError } = await api.storage
+    .from(productImageBucket)
+    .upload(storagePath, file, {
+      cacheControl: '3600',
+      contentType: file?.type || 'image/png',
+      upsert: false,
+    })
+
+  if (uploadError) {
+    const message = String(uploadError.message || '').toLowerCase()
+    if (message.includes('row-level security') || message.includes('permission') || uploadError.statusCode === '403') {
+      throw new Error('Bucket product-images chưa bật quyền tải ảnh (cần áp dụng migration Storage RLS).')
+    }
+    throw uploadError
+  }
+
+  const { data, error: rowError } = await api
+    .from('product_images')
+    .insert({
+      product_id: productId,
+      storage_path: storagePath,
+      alt_text: altText.trim(),
+      sort_order: sortOrder,
+    })
+    .select('id, product_id, storage_path, alt_text, sort_order')
+    .single()
+
+  if (rowError) {
+    await api.storage.from(productImageBucket).remove([storagePath]).catch(() => {})
+    throw rowError
+  }
+  return { ...data, url: resolveProductImageUrl(data.storage_path) }
+}
+
+export async function deleteProductImage({ imageId, storagePath }) {
+  const api = client()
+  const { error } = await api.from('product_images').delete().eq('id', imageId)
+  if (error) throw error
+  if (storagePath && !/^https?:\/\//i.test(storagePath)) {
+    await api.storage.from(productImageBucket).remove([storagePath]).catch(() => {})
   }
 }
 

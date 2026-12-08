@@ -2,9 +2,13 @@
   "name": "t-clothes-workspace",
   "private": true,
   "scripts": {
-    "dev": "npm --prefix frontend run dev",
+    "dev": "node scripts/dev.mjs",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "npm --prefix backend run dev",
     "build": "npm --prefix frontend run build",
-    "test": "npm --prefix frontend test",
+    "test": "npm --prefix frontend test && npm --prefix backend test",
+    "test:frontend": "npm --prefix frontend test",
+    "test:backend": "npm --prefix backend test",
     "preview": "npm --prefix frontend run preview"
   }
 }

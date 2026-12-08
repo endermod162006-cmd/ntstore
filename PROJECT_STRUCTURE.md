@@ -5,7 +5,7 @@ Repository dùng một ứng dụng React/Vite cho storefront, tài khoản và 
 ```text
 ntstore/
 ├── .github/                         # Cấu hình GitHub hiện có
-├── backend/                         # Chưa có API riêng; thao tác đặc quyền dùng Supabase Edge Functions
+├── backend/                         # API xử lý ảnh sản phẩm riêng (Node.js + sharp, kiến trúc đa shop)
 ├── database/                        # Thư mục cũ, hiện chưa chứa migration đang dùng
 ├── docs/
 │   ├── architecture/
@@ -16,21 +16,21 @@ ntstore/
 │   ├── src/
 │   │   ├── assets/                   # Ảnh giao diện và logo T-clothes
 │   │   ├── auth/                     # AuthProvider, quyền tập trung, route guards
-│   │   ├── components/               # Biểu mẫu xác thực và thương hiệu dùng chung
+│   │   ├── components/               # Biểu mẫu xác thực, BrandMark và image-studio modal dùng lại được
 │   │   ├── data/                     # Sản phẩm minh họa của storefront
 │   │   ├── layouts/                  # AccountLayout và ManagementLayout
 │   │   ├── pages/                    # Auth, commerce, chat, account và management screens
-│   │   ├── services/                 # Supabase auth, storefront, cart, commerce, chat và management
+│   │   ├── services/                 # Supabase auth, storefront, cart, commerce, chat, management và imageProcessingService
 │   │   ├── styles/                   # Token màu, storefront, auth và workspace
-│   │   ├── utils/                    # Validate biểu mẫu
+│   │   ├── utils/                    # Validate biểu mẫu, mã sản phẩm/SKU và phân tích ảnh
 │   │   ├── App.jsx                   # React Router và route theo permission
 │   │   └── main.jsx                  # BrowserRouter, AuthProvider và stylesheet
-│   ├── tests/                        # Unit test quyền, redirect và validate
+│   ├── tests/                        # Unit test quyền, redirect, validate, mã sản phẩm và studio ảnh
 │   ├── .env.example                  # Biến Vite mẫu, không chứa khóa thật
 │   ├── package.json
 │   ├── vercel.json                   # Rewrite để tải lại các client-side route
 │   └── COLOR_SYSTEM.md               # Quy chuẩn màu T-clothes
-├── scripts/                          # Script phát triển/triển khai khi có nhu cầu
+├── scripts/                          # Script dev đồng thời backend image API + frontend Vite
 ├── supabase/
 │   ├── .env.example                  # Biến Edge Function mẫu, không chứa secret thật
 │   ├── functions/
@@ -63,7 +63,7 @@ ntstore/
 | Storefront data | Catalog/danh mục/ảnh, banner active và favorites dùng Supabase khi cấu hình; guest cart local, Customer cart database, dialog sản phẩm; chưa có trang chi tiết sản phẩm riêng |
 | Account UI | Hồ sơ, địa chỉ, đơn hàng, checkout COD, favorites và chat text đã có màn/service; chưa xác minh trên Supabase live |
 | Management UI | Sản phẩm/SKU, danh mục, inventory, orders, chat, banner/promotion, Staff lifecycle, report doanh thu, cài đặt liên hệ và audit log có UI/service; review moderation chưa có |
-| Storage, realtime, payment | Chat text dùng subscription Realtime trong client; publication do migration đăng ký. Chưa cấu hình live, upload Storage, thanh toán online hay notifications |
+| Storage, realtime, payment | Chat text dùng subscription Realtime trong client; publication do migration đăng ký. Đã có Studio upload/xử lý ảnh sản phẩm (`backend/` + migration `20261209000200_storage_product_images_rls.sql`); cần `supabase db push` cho Storage RLS và triển khai `backend/` khi lên production. Upload tệp chat, thanh toán online và notifications chưa hoàn thiện |
 | Deploy | Có cấu hình SPA rewrite; chưa có project Supabase/Vercel production để triển khai hoặc xác nhận |
 
 `database/` và `backend/` hiện chưa phải nơi lưu nguồn dữ liệu đang chạy. Ba migration trong `supabase/migrations/` là schema nguồn. Chúng chưa được áp dụng hoặc kiểm thử trên project Supabase live. Luồng ứng dụng dựa vào migration; không coi route/UI là bằng chứng migration đã triển khai.

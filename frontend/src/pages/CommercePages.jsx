@@ -9,6 +9,7 @@ import {
   adjustInventory,
   createProductReview,
   createProductVariant,
+  deleteProductImage,
   listAddresses,
   listCategories,
   listInventory,
@@ -20,8 +21,10 @@ import {
   saveProduct,
   setDefaultAddress,
   setOrderStatus,
+  uploadProductImage,
 } from '../services/commerceService'
 import { AuthField } from '../components/AuthField'
+import { ProductImageUploadField } from '../components/image-studio/ProductImageUploadField'
 import { isValidPhone } from '../utils/authValidation'
 import { buildProductCode, buildSkuCode, slugFromName } from '../utils/productCode'
 
@@ -42,7 +45,7 @@ const initialProduct = { name: '', slug: '', productCode: '', categoryId: '', de
 
 export function ProductsManager() {
   const auth = useAuth()
-  const [data, setData] = useState({ categories: [], products: [] })
+  const [data, setData] = useState({ store: null, categories: [], products: [] })
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [editing, setEditing] = useState(null)
@@ -50,6 +53,7 @@ export function ProductsManager() {
   const [codeEdited, setCodeEdited] = useState(false)
   const [skuEdited, setSkuEdited] = useState(false)
   const [values, setValues] = useState(initialProduct)
+  const [pendingImage, setPendingImage] = useState(null)
   const [variantValues, setVariantValues] = useState({ sku: '', attributes: 'size: M, color: trắng', priceOverride: '' })
   const [status, setStatus] = useState(null)
   const [variantStatus, setVariantStatus] = useState(null)
@@ -93,6 +97,7 @@ export function ProductsManager() {
     setCodeEdited(false)
     setSkuEdited(false)
     setValues({ ...initialProduct, categoryId, productCode: suggestedCode })
+    setPendingImage(null)
     setVariantStatus(null)
     setStatus(null)
   }
@@ -107,6 +112,7 @@ export function ProductsManager() {
     setFormOpen(true)
     setCodeEdited(Boolean(product.product_code))
     setSkuEdited(false)
+    setPendingImage(null)
     setValues({
       name: product.name,
       slug: product.slug,
@@ -130,6 +136,7 @@ export function ProductsManager() {
     setFormOpen(false)
     setCodeEdited(false)
     setSkuEdited(false)
+    setPendingImage(null)
     setValues(initialProduct)
     setVariantStatus(null)
     setStatus(null)
@@ -169,12 +176,37 @@ export function ProductsManager() {
     try {
       const saved = await saveProduct(auth.storeId, values, editing)
       const isEditing = Boolean(editing)
-      setStatus({
-        type: 'success',
-        message: isEditing
-          ? 'Đã cập nhật sản phẩm.'
-          : `Đã tạo sản phẩm (${saved?.product_code || values.productCode}). Bạn có thể thêm mã SKU ngay bên dưới.`,
-      })
+
+      let imageWarning = ''
+      if (pendingImage?.file && saved?.id) {
+        try {
+          await uploadProductImage({
+            storeId: auth.storeId,
+            productId: saved.id,
+            file: pendingImage.file,
+            altText: saved.name || values.name,
+            sortOrder: editingProduct?.images?.length || 0,
+          })
+          setPendingImage(null)
+        } catch (uploadError) {
+          imageWarning = uploadError?.message || 'Chưa tải được ảnh lên Storage.'
+        }
+      }
+
+      if (imageWarning) {
+        setStatus({
+          type: 'error',
+          message: `Đã lưu thông tin sản phẩm (${saved?.product_code || values.productCode}), nhưng ${imageWarning}`,
+        })
+      } else {
+        setStatus({
+          type: 'success',
+          message: isEditing
+            ? 'Đã cập nhật sản phẩm.'
+            : `Đã tạo sản phẩm (${saved?.product_code || values.productCode}). Bạn có thể thêm mã SKU ngay bên dưới.`,
+        })
+      }
+
       if (!isEditing && saved?.id) {
         setEditing(saved.id)
         setSkuEdited(false)
@@ -191,6 +223,18 @@ export function ProductsManager() {
       await refresh()
     } catch {
       setStatus({ type: 'error', message: 'Không thể lưu sản phẩm. Kiểm tra mã sản phẩm, slug (không trùng), danh mục, quyền giá và trạng thái.' })
+    } finally { setSaving(false) }
+  }
+
+  const handleDeleteSavedImage = async (image) => {
+    if (!image?.id) return
+    setSaving(true); setStatus(null)
+    try {
+      await deleteProductImage({ imageId: image.id, storagePath: image.storage_path })
+      setStatus({ type: 'success', message: 'Đã xóa ảnh sản phẩm.' })
+      await refresh()
+    } catch {
+      setStatus({ type: 'error', message: 'Không thể xóa ảnh sản phẩm. Kiểm tra quyền hoặc chính sách Storage.' })
     } finally { setSaving(false) }
   }
 
@@ -278,6 +322,16 @@ export function ProductsManager() {
             <AuthField id="product-price" label="Giá bán (₫)" type="number" min="1" step="1000" value={values.price} onChange={(event) => setValues((old) => ({ ...old, price: event.target.value }))} required disabled={editing && !canChangePrice} />
             <AuthField id="product-compare-price" label="Giá niêm yết (₫)" type="number" min={values.price || '1'} step="1000" value={values.compareAtPrice} onChange={(event) => setValues((old) => ({ ...old, compareAtPrice: event.target.value }))} disabled={editing && !canChangePrice} />
             <label className="field"><span className="field__label">Trạng thái</span><select value={values.status} onChange={(event) => setValues((old) => ({ ...old, status: event.target.value }))}><option value="DRAFT">Bản nháp</option><option value="PUBLISHED">Đang đăng</option>{auth.hasPermission(PERMISSION.productArchive) && <option value="ARCHIVED">Đã lưu trữ</option>}</select></label>
+            <ProductImageUploadField
+              value={pendingImage}
+              onChange={setPendingImage}
+              existingImages={editingProduct?.images || []}
+              onRemoveExisting={canUpdate ? handleDeleteSavedImage : undefined}
+              shopId={data.store?.slug || 'tclothes'}
+              shopConfig={data.store?.name ? { shopName: data.store.name } : undefined}
+              accessToken={auth.session?.access_token || ''}
+              disabled={saving}
+            />
             <label className="field commerce-form-wide"><span className="field__label">Mô tả</span><textarea rows={3} maxLength={5000} value={values.description} onChange={(event) => setValues((old) => ({ ...old, description: event.target.value }))} /></label>
           </div>
           <Status value={status} />
@@ -322,7 +376,7 @@ export function ProductsManager() {
           <Status value={variantStatus} />
           <div className="commerce-form-actions"><button className="button button--outline" type="submit" disabled={saving}><Plus size={15} /> Thêm SKU</button></div>
         </form>}
-        {data.products.length ? <div className="commerce-record-list">{data.products.map((product) => <article className="commerce-record" key={product.id}><div className="commerce-record__main"><strong>{product.name} {product.product_code && <span className="commerce-pill">{product.product_code}</span>}</strong><span>{product.category?.name || 'Chưa phân loại'} · {product.slug}</span><span>{formatPrice(Number(product.price))} · {product.status === 'PUBLISHED' ? 'Đang đăng' : product.status === 'ARCHIVED' ? 'Đã lưu trữ' : 'Bản nháp'}</span><small>{product.variants.length ? `SKU: ${product.variants.map((variant) => variant.sku).join(', ')}` : '0 SKU'} · {product.description || 'Chưa có mô tả'}</small></div>{canUpdate && <button className="button button--outline" type="button" onClick={() => startEdit(product)}>Chỉnh sửa</button>}</article>)}</div> : <div className="workspace-panel commerce-empty"><PackageCheck size={23} /><p>Chưa có sản phẩm. Tạo sản phẩm và SKU để bắt đầu.</p></div>}
+        {data.products.length ? <div className="commerce-record-list">{data.products.map((product) => <article className="commerce-record" key={product.id}><div className="commerce-record__main commerce-record__main--with-thumb">{product.images?.[0]?.url && <img className="commerce-product-thumb" src={product.images[0].url} alt={product.images[0].alt_text || product.name} />}<div className="commerce-record__copy"><strong>{product.name} {product.product_code && <span className="commerce-pill">{product.product_code}</span>}</strong><span>{product.category?.name || 'Chưa phân loại'} · {product.slug}</span><span>{formatPrice(Number(product.price))} · {product.status === 'PUBLISHED' ? 'Đang đăng' : product.status === 'ARCHIVED' ? 'Đã lưu trữ' : 'Bản nháp'}</span><small>{product.variants.length ? `SKU: ${product.variants.map((variant) => variant.sku).join(', ')}` : '0 SKU'} · {product.images?.length ? `${product.images.length} ảnh` : 'Chưa có ảnh'} · {product.description || 'Chưa có mô tả'}</small></div></div>{canUpdate && <button className="button button--outline" type="button" onClick={() => startEdit(product)}>Chỉnh sửa</button>}</article>)}</div> : <div className="workspace-panel commerce-empty"><PackageCheck size={23} /><p>Chưa có sản phẩm. Tạo sản phẩm và SKU để bắt đầu.</p></div>}
       </>}
     </section>
   )

@@ -1,0 +1,170 @@
+project:
+  name: "T-clothes Demo Product Scraper"
+  purpose: "Thu thap & chuan hoa du lieu san pham quan ao mau demo cho T-clothes (phi thuong mai)."
+  target_total_products: 600
+  output_dir: "data"
+  images_dir: "images"
+  images_raw_dir: "images_raw"
+  images_processed_dir: "images/tclothes"
+  review_dir: "review"
+  checkpoint_dir: "data/checkpoints"
+
+politeness:
+  user_agent: "TClothesDemoCatalogBot/1.0 (+educational-demo; respectful-crawler)"
+  delay_min_seconds: 1.0
+  delay_max_seconds: 3.0
+  max_concurrency: 2
+  request_timeout_seconds: 20
+  max_retries: 3
+  backoff_base_seconds: 2.0
+  respect_robots_txt: true
+  allow_playwright: false
+
+image_download:
+  max_size_px: 800
+  jpeg_quality: 85
+  max_images_per_product: 5
+
+# Cau hinh Buoc 2: Loc anh, chuan hoa 4:5, gan logo & doi ten thuong hieu T-clothes
+image_filter:
+  max_images_per_product: 5
+  min_short_side_px: 400
+  min_aspect_ratio: 0.4
+  max_aspect_ratio: 2.0
+  phash_max_distance: 4
+  forbidden_url_tokens:
+    - "size"
+    - "bang-size"
+    - "sizechart"
+    - "banner"
+    - "logo"
+    - "icon"
+    - "placeholder"
+  # Them cac chuoi/pattern URL rieng cua shop muon bo qua vao danh sach nay
+  skip_url_patterns: []
+
+image_output:
+  canvas_width: 800
+  canvas_height: 1000
+  thumb_width: 300
+  thumb_height: 375
+  pad_color: "#FFFFFF"
+  jpeg_quality: 85
+  webp_quality: 82
+
+logo:
+  path: "assets/tclothes-logo.png"
+  white_path: "assets/tclothes-logo-white.png"
+  position: "bottom-right"  # top-right | bottom-right
+  width_ratio: 0.16
+  margin_ratio: 0.03
+  opacity: 0.85
+  dark_luminance_threshold: 130
+
+branding:
+  brand_name: "T-clothes"
+  max_name_length: 70
+  brand_blacklist:
+    - "Yody"
+    - "Routine"
+    - "Coolmate"
+    - "Canifa"
+    - "Owen"
+    - "Torano"
+    - "IVY moda"
+    - "NEM"
+    - "Elise"
+    - "Gumac"
+    - "Juno"
+    - "Genviet"
+    - "Sixdo"
+
+# Danh sach danh muc thong nhat de phan bo deu va map tu ten collection/breadcrumb
+categories:
+  - slug: "ao-thun"
+    name: "Áo thun"
+  - slug: "ao-so-mi"
+    name: "Áo sơ mi"
+  - slug: "ao-khoac"
+    name: "Áo khoác"
+  - slug: "quan-jean"
+    name: "Quần jean"
+  - slug: "quan-short"
+    name: "Quần short"
+  - slug: "quan-dai"
+    name: "Quần dài & Kaki"
+  - slug: "vay-dam"
+    name: "Váy / Đầm"
+  - slug: "do-bo-ngu"
+    name: "Đồ bộ & Đồ ngủ"
+  - slug: "phu-kien"
+    name: "Phụ kiện"
+
+shops:
+  # Shop #1 hoan chinh de chay thu truoc (thay base_url bang URL shop that cua ban)
+  - id: "shop-1"
+    name: "Shop Thời Trang 1 (Mẫu)"
+    module: "shop_one"
+    enabled: true
+    # Dien URL shop that cua ban vao day truoc khi chay (VD: https://routine.vn hoac domain Shopify/web ban chon)
+    base_url: "https://shop-thoi-trang-1.example.com"
+    currency: "VND"
+    brand_default: null
+    limit: 250
+    collections:
+      - path: "/collections/ao-thun"
+        category: "ao-thun"
+        gender: "unisex"
+      - path: "/collections/ao-so-mi"
+        category: "ao-so-mi"
+      - path: "/collections/ao-khoac"
+        category: "ao-khoac"
+      - path: "/collections/quan-jean"
+        category: "quan-jean"
+      - path: "/collections/quan-short"
+        category: "quan-short"
+      - path: "/collections/vay-dam"
+        category: "vay-dam"
+        gender: "nữ"
+      - path: "/collections/phu-kien"
+        category: "phu-kien"
+    sitemap_paths:
+      - "/sitemap.xml"
+      - "/sitemap_products_1.xml"
+    product_url_patterns:
+      - "/products/"
+      - "/san-pham/"
+    exclude_url_patterns:
+      - "/cart"
+      - "/checkout"
+      - "/account"
+      - "/login"
+      - "/admin"
+    # Tùy biến CSS selector nếu shop dùng HTML thuần (Tier 3)
+    selectors:
+      title: ["h1.product-title", "h1"]
+      price: [".product-price .current", ".price-now", "[data-price]"]
+      original_price: [".product-price .compare", ".price-old", "del.price"]
+      description: [".product-description", "#tab-description"]
+      material: [".product-material", ".spec-material"]
+      breadcrumbs: ["nav[aria-label*='breadcrumb'] a", ".breadcrumb a", ".breadcrumbs a"]
+      color_options: [".swatch-color label", "[data-option='color'] button"]
+      size_options: [".swatch-size label", "[data-option='size'] button"]
+      images: [".product-gallery img", ".product-images img"]
+
+  # Mau mo rong Shop #2 va Shop #3 (bo comment va dien base_url khi can mo rong)
+  # - id: "shop-2"
+  #   name: "Shop Thời Trang 2"
+  #   module: "shop_one"
+  #   enabled: false
+  #   base_url: "https://shop-2.example.com"
+  #   currency: "VND"
+  #   limit: 250
+  #
+  # - id: "shop-3"
+  #   name: "Shop Thời Trang 3"
+  #   module: "shop_one"
+  #   enabled: false
+  #   base_url: "https://shop-3.example.com"
+  #   currency: "VND"
+  #   limit: 250

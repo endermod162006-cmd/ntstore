@@ -7,6 +7,7 @@ import './styles/tokens.css'
 import './styles/app.css'
 import './styles/auth.css'
 import './styles/workspace.css'
+import './styles/responsive.css'
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

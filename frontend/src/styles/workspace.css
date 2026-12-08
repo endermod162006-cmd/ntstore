@@ -135,6 +135,9 @@
 .audit-record pre { overflow: auto; max-height: 260px; padding: 12px; border-radius: 8px; background: var(--bg-secondary); color: var(--text-primary); font-size: 10px; }
 .commerce-record, .commerce-order { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface-card); box-shadow: var(--shadow-card); }
 .commerce-record__main { min-width: 0; display: grid; gap: 5px; }
+.commerce-record__main--with-thumb { display: flex; align-items: center; gap: 14px; }
+.commerce-product-thumb { width: 56px; height: 68px; flex: 0 0 auto; border: 1px solid var(--border-subtle); border-radius: 9px; background: var(--bg-secondary); object-fit: cover; }
+.commerce-record__copy { min-width: 0; display: grid; gap: 5px; }
 .commerce-record__main strong { color: var(--text-primary); font-size: 14px; }
 .commerce-record__main span, .commerce-record__main small { overflow-wrap: anywhere; color: var(--text-secondary); font-size: 12px; line-height: 1.5; }
 .favorite-record { justify-content: flex-start; }

@@ -1,0 +1,15 @@
+{
+  "name": "t-clothes-image-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Multi-shop product image processing API for T-clothes and partner storefronts.",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "sharp": "^0.34.2"
+  }
+}

@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  Home,
   Info,
   Lock,
   Mail,
@@ -428,8 +429,8 @@ export default function AuthPage({
 
       <header className="auth-topbar">
         <button type="button" className="auth-back-btn" onClick={onBackHome}>
-          <ArrowLeft size={16} aria-hidden="true" />
-          <span>Quay lại trang chủ</span>
+          <Home size={16} aria-hidden="true" />
+          <span>Đến trang chủ</span>
         </button>
       </header>
 
@@ -557,7 +558,7 @@ export default function AuthPage({
             ) : subView === 'reset' ? (
               <div className="auth-panel__body">
                 <button type="button" className="auth-inline-back" onClick={onBackHome}>
-                  <ArrowLeft size={15} aria-hidden="true" /><span>Về trang chủ</span>
+                  <Home size={15} aria-hidden="true" /><span>Đến trang chủ</span>
                 </button>
                 <h1 id="auth-heading" ref={headingRef} tabIndex={-1} className="auth-title">Đặt lại mật khẩu</h1>
                 <p className="auth-subtitle">Chọn mật khẩu mới cho tài khoản T-clothes của bạn.</p>

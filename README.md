@@ -11,8 +11,9 @@ Yêu cầu Node.js 20.19+ hoặc 22.12+.
 Chọn một trong hai cách dưới đây và giữ nguyên thư mục làm việc tương ứng:
 
 ```powershell
-# Cách 1 — chạy từ thư mục gốc của repository
+# Cách 1 — chạy đồng thời cả frontend + backend xử lý ảnh từ thư mục gốc
 npm --prefix frontend ci
+npm --prefix backend install
 npm run dev
 ```
 
@@ -45,12 +46,13 @@ Các lệnh trên chạy từ thư mục gốc và được chuyển tiếp tớ
 ## Công nghệ
 
 - Frontend: React 19, Vite 8, CSS Variables, Lucide React, React Router 7.
+- Backend xử lý ảnh riêng (`backend/`): Node.js ESM, `sharp` cho kiểm tra độ mờ, làm nét, tách nền, thay nền studio và gắn watermark đa shop (`/api/images/process`).
 - Identity/Auth: Supabase Auth (email/mật khẩu, Google OAuth, xác minh email, reset password).
 - Database/authorization: Supabase PostgreSQL, RBAC, RLS và SQL RPC.
 - Server-only operations: Supabase Edge Functions cho mời Staff và bootstrap Owner.
 - Hosting mục tiêu: Vercel cho `frontend/`, Supabase cho auth/database/functions.
 
-Stack này giữ React/Vite và CSS system hiện tại. `backend/` chưa có Express server; các endpoint bảo vệ được triển khai theo Supabase Edge Functions.
+Stack này giữ React/Vite và CSS system hiện tại. API xử lý ảnh sản phẩm chạy riêng trong `backend/` (Vite proxy `/api` khi dev local hoặc cấu hình `VITE_IMAGE_API_URL`); các endpoint phân quyền tài khoản giữ nguyên ở Supabase Edge Functions.
 
 ## Authentication và phân quyền
 
@@ -81,7 +83,7 @@ Tóm tắt:
 4. Deploy các function `auth-context`, `staff-invitations`, `bootstrap-owner`; thiết lập `APP_URL`, `ALLOWED_ORIGINS`, `OWNER_BOOTSTRAP_SECRET` bằng Supabase secrets.
 5. Gọi bootstrap một lần để mời Owner đầu tiên. Owner mời Staff từ trang quản trị.
 
-Catalog mặc định dùng public Storage bucket `product-images` để hiển thị ảnh từ `product_images.storage_path`. Có thể đổi tên bucket bằng `VITE_SUPABASE_PRODUCT_BUCKET`; tạo bucket và tải ảnh lên trước khi lưu `storage_path`. Giao diện upload sản phẩm và tệp chat chưa triển khai. Guest cart lưu cục bộ trên trình duyệt; sau đăng nhập, dòng SKU hợp lệ được gộp vào cart database. Checkout tạo đơn COD và xác minh mã giảm giá phía database; thanh toán online chưa kết nối.
+Catalog mặc định dùng public Storage bucket `product-images` để hiển thị ảnh từ `product_images.storage_path`. Có thể đổi tên bucket bằng `VITE_SUPABASE_PRODUCT_BUCKET`; giao diện quản trị sản phẩm hỗ trợ tải ảnh qua studio xử lý ảnh (`ProductImageProcessorModal`) kết nối API `backend/`, kèm migration `20261209000200_storage_product_images_rls.sql` phân quyền upload Storage theo cửa hàng. Guest cart lưu cục bộ trên trình duyệt; sau đăng nhập, dòng SKU hợp lệ được gộp vào cart database. Checkout tạo đơn COD và xác minh mã giảm giá phía database; thanh toán online chưa kết nối.
 
 Không commit `.env.local`. Không đưa service-role key, OAuth client secret hoặc bootstrap secret vào frontend, `VITE_*`, README hay Git.
 
