@@ -7,7 +7,7 @@ import {
   hasRole,
   safeInternalPath,
 } from '../src/auth/permissions.js'
-import { validateForgotPassword, validateLoginForm, validateRegisterForm } from '../src/utils/authValidation.js'
+import { validateForgotPassword, validateLoginForm, validateRegisterForm, validateStaffForm } from '../src/utils/authValidation.js'
 
 test('permission helpers require exact grants and deny missing permissions', () => {
   const customerPermissions = new Set(['account.access', 'order.view.own'])
@@ -38,10 +38,40 @@ test('internal redirect validation keeps same-site paths and rejects open redire
   }
 })
 
-test('login and password recovery accept email only', () => {
-  assert.equal(validateLoginForm({ identifier: '0912345678', password: 'secret1' }).identifier, 'Email chưa đúng định dạng.')
+test('login accepts email or username while password recovery requires email', () => {
+  assert.ok(validateLoginForm({ identifier: '0912345678', password: 'secret1' }).identifier)
   assert.equal(validateForgotPassword('0912345678'), 'Email chưa đúng định dạng.')
+  assert.equal(validateForgotPassword('ownernhtam'), 'Email chưa đúng định dạng.')
   assert.deepEqual(validateLoginForm({ identifier: 'tam@example.com', password: 'secret1' }), {})
+  assert.deepEqual(validateLoginForm({ identifier: 'ownernhtam', password: 'secret1' }), {})
+})
+
+test('staff creation validates direct password mode and optional username', () => {
+  const missingPassword = validateStaffForm({
+    fullName: 'Nhân viên A',
+    email: 'staff@example.com',
+    username: 'staff.a',
+    phone: '0912345678',
+    password: '',
+    sendInvite: false,
+  })
+  assert.equal(missingPassword.password, 'Vui lòng tạo mật khẩu cho nhân viên.')
+
+  assert.deepEqual(validateStaffForm({
+    fullName: 'Nhân viên A',
+    email: 'staff@example.com',
+    username: 'staff.a',
+    phone: '0912345678',
+    password: 'password123',
+    sendInvite: false,
+  }), {})
+
+  assert.deepEqual(validateStaffForm({
+    fullName: 'Nhân viên A',
+    email: 'staff@example.com',
+    password: '',
+    sendInvite: true,
+  }), {})
 })
 
 test('public registration requires customer profile details and an eight-character password', () => {

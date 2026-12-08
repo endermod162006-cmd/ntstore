@@ -19,7 +19,7 @@ Các bước dưới đây cấu hình dự án thật. Không ghi service-role 
    - Redirect URLs: `http://localhost:5173/auth/callback`, `http://localhost:5173/reset-password`, và URL production/preview tương ứng.
 5. Cấu hình SMTP/email sender và template xác minh/khôi phục. Lời mời Owner/Staff cũng cần email gửi được.
 
-`supabase db push` áp dụng theo thứ tự `20261207000100_auth_rbac_foundation.sql`, `20261207000200_commerce_schema_and_rls.sql`, rồi `20261207000300_store_operations.sql`. Migration thứ ba thêm Staff lifecycle, contact settings, banner/promotion và báo cáo doanh thu giới hạn Owner; checkout wrapper xác minh mã khuyến mãi trong cùng transaction tạo đơn. Hãy áp dụng trên môi trường development/staging trước production. Không chạy từng đoạn schema bằng tay trên production. Các migration chưa được thực thi trong workspace hiện tại vì chưa có project/credentials và PostgreSQL local.
+`supabase db push` áp dụng các migration đang chờ theo thứ tự tên file: `20261207000100_auth_rbac_foundation.sql`, `20261207000200_commerce_schema_and_rls.sql`, `20261207000300_store_operations.sql`, `20261208000100_storage_product_images_bucket.sql`, `20261208000200_username_login_and_staff_create.sql`, `20261208000300_grant_service_role_access.sql` và `20261209000100_product_code_support.sql`. Nhóm migration ngày 8–9/12 thêm bucket ảnh, đăng nhập bằng username/quyền tạo Staff, grants cho service role và cột `product_code` trên sản phẩm. Hãy áp dụng trên môi trường development/staging trước production. Không chạy từng đoạn schema bằng tay trên production. Các migration đã được đẩy lên project đang liên kết (`wicyixityqxmazftfoaf`); chỉ cần giữ đồng bộ nếu tạo môi trường mới.
 
 ## 2. Biến frontend
 
@@ -51,6 +51,7 @@ Deploy các endpoint cần dùng:
 
 ```powershell
 supabase functions deploy auth-context
+supabase functions deploy login-with-identifier
 supabase functions deploy staff-invitations
 supabase functions deploy bootstrap-owner
 ```
@@ -60,7 +61,7 @@ Supabase cung cấp `SUPABASE_URL`, `SUPABASE_ANON_KEY` và `SUPABASE_SERVICE_RO
 ```dotenv
 APP_URL=https://<storefront-domain>
 ALLOWED_ORIGINS=http://localhost:5173,https://<storefront-domain>
-OWNER_BOOTSTRAP_SECRET=<random-secret-at-least-32-characters>
+OWNER_BOOTSTRAP_SECRET=<random-secret-at-least-32-characters> # chỉ cần khi tạo Owner đầu tiên
 ```
 
 Nạp secrets bằng CLI, không commit file local:
@@ -90,11 +91,10 @@ supabase secrets set --env-file supabase/.env.local
 ## 7. Deploy Vercel
 
 1. Import repository vào Vercel và đặt **Root Directory** là `frontend`.
-2. Build command: `npm run build`; output directory: `dist`; install command: `npm install` (hoặc `npm ci`).
-3. Thêm `VITE_SUPABASE_URL` và `VITE_SUPABASE_PUBLISHABLE_KEY` vào Environment Variables cho Development/Preview/Production.
-4. Thêm production/preview callback URL vào Supabase Auth Redirect URLs và domain vào `ALLOWED_ORIGINS`.
-5. `frontend/vercel.json` rewrite client-side route để URL như `/account/profile` tải lại được.
-6. Sau khi cập nhật environment variables, tạo deployment mới; biến Vite được nhúng lúc build.
+2. `frontend/vercel.json` đã khai báo `npm ci`, `npm run build`, output `dist` và rewrite client-side route để URL như `/account/profile` tải lại được. Giữ các giá trị này trong Project Settings nếu Vercel yêu cầu xác nhận.
+3. Thêm `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` và `VITE_SUPABASE_PRODUCT_BUCKET=product-images` vào Environment Variables cho Production; thêm vào Preview nếu sẽ dùng preview deployment.
+4. Sau khi Vercel cấp domain production, đặt Supabase Auth Site URL thành domain đó và thêm callback `/auth/callback`, `/reset-password` cùng các preview URL được phép vào Redirect URLs. Cập nhật `APP_URL` và `ALLOWED_ORIGINS` trong Supabase Function secrets cho domain production.
+5. Redeploy sau khi sửa Environment Variables; biến Vite được nhúng lúc build. Không đưa `service_role` hoặc `OWNER_BOOTSTRAP_SECRET` vào Vercel hay biến `VITE_*`.
 
 ## 8. Kiểm tra sau khi cấu hình
 

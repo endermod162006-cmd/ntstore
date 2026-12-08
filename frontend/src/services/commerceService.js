@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient'
+import { parseVariantAttributes } from '../utils/productCode'
 
 function client() {
   if (!supabase) throw new Error('Supabase chưa được cấu hình.')
@@ -30,7 +31,7 @@ export async function saveCategory(storeId, values, categoryId = null) {
 export async function listManagedProducts(storeId) {
   const api = client()
   const [{ data: products, error: productError }, categories] = await Promise.all([
-    api.from('products').select('id, store_id, category_id, name, slug, description, price, compare_at_price, status, created_at')
+    api.from('products').select('id, store_id, category_id, product_code, name, slug, description, price, compare_at_price, status, created_at')
       .eq('store_id', storeId).order('created_at', { ascending: false }),
     listCategories(storeId),
   ])
@@ -64,6 +65,7 @@ export async function listManagedProducts(storeId) {
 export async function saveProduct(storeId, values, productId = null) {
   const payload = {
     category_id: values.categoryId,
+    product_code: values.productCode?.trim().toUpperCase() || null,
     name: values.name.trim(),
     slug: values.slug.trim().toLowerCase(),
     description: values.description.trim(),
@@ -72,19 +74,17 @@ export async function saveProduct(storeId, values, productId = null) {
     status: values.status,
   }
   const result = productId
-    ? await client().from('products').update(payload).eq('id', productId).eq('store_id', storeId)
-    : await client().from('products').insert({ ...payload, store_id: storeId })
+    ? await client().from('products').update(payload).eq('id', productId).eq('store_id', storeId).select('id, store_id, category_id, product_code, name, slug, description, price, compare_at_price, status').single()
+    : await client().from('products').insert({ ...payload, store_id: storeId }).select('id, store_id, category_id, product_code, name, slug, description, price, compare_at_price, status').single()
   if (result.error) throw result.error
+  return result.data
 }
 
 export async function createProductVariant(productId, values) {
-  const attributes = Object.fromEntries(values.attributes.split(',').map((part) => part.trim()).filter(Boolean).map((pair) => {
-    const [key, ...rest] = pair.split(':')
-    return [key.trim(), rest.join(':').trim()]
-  }).filter(([key, value]) => key && value))
+  const attributes = parseVariantAttributes(values.attributes)
   const { error } = await client().from('product_variants').insert({
     product_id: productId,
-    sku: values.sku.trim(),
+    sku: values.sku.trim().toUpperCase(),
     attributes,
     price_override: values.priceOverride ? Number(values.priceOverride) : null,
     is_active: true,

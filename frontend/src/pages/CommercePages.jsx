@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { ArrowRight, LoaderCircle, PackageCheck, Plus, RotateCcw, Save, Star, Trash2, Warehouse } from 'lucide-react'
+import { ArrowRight, LoaderCircle, PackageCheck, Plus, RotateCcw, Save, Star, Trash2, WandSparkles, Warehouse } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { PERMISSION } from '../auth/permissions'
 import { formatPrice } from '../data/products'
@@ -23,6 +23,7 @@ import {
 } from '../services/commerceService'
 import { AuthField } from '../components/AuthField'
 import { isValidPhone } from '../utils/authValidation'
+import { buildProductCode, buildSkuCode, slugFromName } from '../utils/productCode'
 
 function Status({ value }) {
   if (!value) return null
@@ -37,11 +38,7 @@ function DataError({ onRetry }) {
   return <div className="workspace-panel commerce-error"><p>Không tải được dữ liệu. Kiểm tra cấu hình Supabase, migration và quyền truy cập.</p><button className="button button--outline" type="button" onClick={onRetry}><RotateCcw size={15} /> Thử lại</button></div>
 }
 
-const initialProduct = { name: '', slug: '', categoryId: '', description: '', price: '', compareAtPrice: '', status: 'DRAFT' }
-
-function slugFromName(value) {
-  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-}
+const initialProduct = { name: '', slug: '', productCode: '', categoryId: '', description: '', price: '', compareAtPrice: '', status: 'DRAFT' }
 
 export function ProductsManager() {
   const auth = useAuth()
@@ -49,13 +46,30 @@ export function ProductsManager() {
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [editing, setEditing] = useState(null)
+  const [formOpen, setFormOpen] = useState(false)
+  const [codeEdited, setCodeEdited] = useState(false)
+  const [skuEdited, setSkuEdited] = useState(false)
   const [values, setValues] = useState(initialProduct)
   const [variantValues, setVariantValues] = useState({ sku: '', attributes: 'size: M, color: trắng', priceOverride: '' })
   const [status, setStatus] = useState(null)
+  const [variantStatus, setVariantStatus] = useState(null)
   const [saving, setSaving] = useState(false)
   const canCreate = auth.hasPermission(PERMISSION.productCreate)
   const canUpdate = auth.hasPermission(PERMISSION.productUpdate)
   const canChangePrice = auth.hasPermission(PERMISSION.productPriceUpdate)
+  const existingProductCodes = useMemo(
+    () => data.products.filter((item) => item.id !== editing).map((item) => item.product_code).filter(Boolean),
+    [data.products, editing],
+  )
+  const editingProduct = useMemo(
+    () => data.products.find((item) => item.id === editing) || null,
+    [data.products, editing],
+  )
+  const existingSkus = useMemo(
+    () => data.products.flatMap((item) => item.variants.map((variant) => variant.sku)),
+    [data.products],
+  )
+  const categorySlugFor = (categoryId) => data.categories.find((category) => category.id === categoryId)?.slug || ''
 
   const refresh = async () => {
     if (!auth.storeId) { setLoading(false); setFailed(true); return }
@@ -66,61 +80,201 @@ export function ProductsManager() {
   }
   useEffect(() => { void refresh() }, [auth.storeId])
 
+  const openCreateForm = () => {
+    const firstCategory = data.categories.find((category) => category.is_active) || data.categories[0]
+    const categoryId = firstCategory?.id || ''
+    const suggestedCode = buildProductCode({
+      categorySlug: firstCategory?.slug || '',
+      productName: '',
+      existingCodes: data.products.map((item) => item.product_code).filter(Boolean),
+    })
+    setEditing(null)
+    setFormOpen(true)
+    setCodeEdited(false)
+    setSkuEdited(false)
+    setValues({ ...initialProduct, categoryId, productCode: suggestedCode })
+    setVariantStatus(null)
+    setStatus(null)
+  }
+
   const startEdit = (product) => {
+    const productCode = product.product_code || buildProductCode({
+      categorySlug: categorySlugFor(product.category_id),
+      productName: product.name,
+      existingCodes: data.products.filter((item) => item.id !== product.id).map((item) => item.product_code).filter(Boolean),
+    })
     setEditing(product.id)
+    setFormOpen(true)
+    setCodeEdited(Boolean(product.product_code))
+    setSkuEdited(false)
     setValues({
       name: product.name,
       slug: product.slug,
+      productCode,
       categoryId: product.category_id,
       description: product.description,
       price: String(product.price),
       compareAtPrice: product.compare_at_price == null ? '' : String(product.compare_at_price),
       status: product.status,
     })
+    setVariantValues({
+      sku: buildSkuCode({ productCode, productSlug: product.slug, attributesText: 'size: M, color: trắng', existingSkus }),
+      attributes: 'size: M, color: trắng',
+      priceOverride: '',
+    })
+    setVariantStatus(null)
     setStatus(null)
   }
-  const resetForm = () => { setEditing(null); setValues(initialProduct); setStatus(null) }
+  const resetForm = () => {
+    setEditing(null)
+    setFormOpen(false)
+    setCodeEdited(false)
+    setSkuEdited(false)
+    setValues(initialProduct)
+    setVariantStatus(null)
+    setStatus(null)
+  }
+
+  const regenerateProductCode = () => {
+    const nextCode = buildProductCode({
+      categorySlug: categorySlugFor(values.categoryId),
+      productName: values.name,
+      existingCodes: existingProductCodes,
+    })
+    setCodeEdited(true)
+    setValues((old) => ({ ...old, productCode: nextCode }))
+    if (!skuEdited) {
+      setVariantValues((old) => ({
+        ...old,
+        sku: buildSkuCode({ productCode: nextCode, productSlug: values.slug, attributesText: old.attributes, existingSkus }),
+      }))
+    }
+  }
+
+  const regenerateSkuCode = () => {
+    const nextSku = buildSkuCode({
+      productCode: values.productCode,
+      productSlug: values.slug,
+      attributesText: variantValues.attributes,
+      existingSkus,
+    })
+    setSkuEdited(true)
+    setVariantValues((old) => ({ ...old, sku: nextSku }))
+  }
 
   const submitProduct = async (event) => {
     event.preventDefault()
     if (!auth.storeId) return
     setSaving(true); setStatus(null)
     try {
-      await saveProduct(auth.storeId, values, editing)
-      setStatus({ type: 'success', message: editing ? 'Đã cập nhật sản phẩm.' : 'Đã tạo sản phẩm.' })
-      resetForm()
+      const saved = await saveProduct(auth.storeId, values, editing)
+      const isEditing = Boolean(editing)
+      setStatus({
+        type: 'success',
+        message: isEditing
+          ? 'Đã cập nhật sản phẩm.'
+          : `Đã tạo sản phẩm (${saved?.product_code || values.productCode}). Bạn có thể thêm mã SKU ngay bên dưới.`,
+      })
+      if (!isEditing && saved?.id) {
+        setEditing(saved.id)
+        setSkuEdited(false)
+        setVariantValues((old) => ({
+          ...old,
+          sku: buildSkuCode({
+            productCode: saved.product_code || values.productCode,
+            productSlug: saved.slug || values.slug,
+            attributesText: old.attributes,
+            existingSkus,
+          }),
+        }))
+      }
       await refresh()
     } catch {
-      setStatus({ type: 'error', message: 'Không thể lưu sản phẩm. Kiểm tra slug, danh mục, quyền giá và trạng thái.' })
+      setStatus({ type: 'error', message: 'Không thể lưu sản phẩm. Kiểm tra mã sản phẩm, slug (không trùng), danh mục, quyền giá và trạng thái.' })
     } finally { setSaving(false) }
   }
 
   const submitVariant = async (event) => {
     event.preventDefault()
     if (!editing) return
-    setSaving(true); setStatus(null)
+    setSaving(true); setVariantStatus(null)
     try {
+      const createdSku = variantValues.sku.trim().toUpperCase()
       await createProductVariant(editing, variantValues)
-      setVariantValues({ sku: '', attributes: 'size: M, color: trắng', priceOverride: '' })
-      setStatus({ type: 'success', message: 'Đã thêm SKU; tồn kho khởi tạo bằng 0.' })
+      setSkuEdited(false)
+      const nextAttributes = 'size: L, color: trắng'
+      setVariantValues({
+        sku: buildSkuCode({
+          productCode: values.productCode,
+          productSlug: values.slug,
+          attributesText: nextAttributes,
+          existingSkus: [...existingSkus, createdSku],
+        }),
+        attributes: nextAttributes,
+        priceOverride: '',
+      })
+      setVariantStatus({ type: 'success', message: `Đã thêm SKU ${createdSku}; tồn kho khởi tạo bằng 0.` })
       await refresh()
     } catch {
-      setStatus({ type: 'error', message: 'Không thể thêm SKU. Mã SKU phải duy nhất và giá phải hợp lệ.' })
+      setVariantStatus({ type: 'error', message: 'Không thể thêm SKU. Mã SKU phải duy nhất và giá phải hợp lệ.' })
     } finally { setSaving(false) }
   }
 
   return (
     <section className="workspace-page">
       <span className="workspace-kicker">Catalog cửa hàng</span><h1>Sản phẩm</h1>
-      <p className="workspace-lead">Sản phẩm được giới hạn theo store. Giá và trạng thái đăng bán tiếp tục được kiểm tra bởi PostgreSQL.</p>
+      <p className="workspace-lead">Tạo sản phẩm kèm mã sản phẩm và sinh mã SKU theo màu/size. Sản phẩm được giới hạn theo store và kiểm tra bởi PostgreSQL.</p>
       {loading ? <Loading /> : failed ? <DataError onRetry={refresh} /> : <>
-        <div className="commerce-toolbar"><span>{data.products.length} sản phẩm</span>{canCreate && !editing && <button className="button button--primary" type="button" onClick={() => { setEditing(null); setValues({ ...initialProduct, categoryId: data.categories[0]?.id || '' }) }}><Plus size={16} /> Tạo sản phẩm</button>}</div>
-        {canCreate && (!editing || editing) && (editing || values.categoryId) && <form className="workspace-panel commerce-editor" onSubmit={submitProduct}>
+        <div className="commerce-toolbar"><span>{data.products.length} sản phẩm</span>{canCreate && !formOpen && <button className="button button--primary" type="button" onClick={openCreateForm}><Plus size={16} /> Tạo sản phẩm</button>}</div>
+        {formOpen && ((editing && canUpdate) || (!editing && canCreate)) && <form className="workspace-panel commerce-editor" onSubmit={submitProduct}>
           <h2>{editing ? 'Chỉnh sửa sản phẩm' : 'Sản phẩm mới'}</h2>
           <div className="commerce-form-grid">
-            <AuthField id="product-name" label="Tên sản phẩm" value={values.name} onChange={(event) => setValues((old) => ({ ...old, name: event.target.value, slug: editing ? old.slug : slugFromName(event.target.value) }))} required maxLength={180} />
+            <AuthField
+              id="product-name"
+              label="Tên sản phẩm"
+              value={values.name}
+              onChange={(event) => {
+                const nextName = event.target.value
+                setValues((old) => {
+                  const nextSlug = editing ? old.slug : slugFromName(nextName)
+                  const nextCode = !editing && !codeEdited
+                    ? buildProductCode({ categorySlug: categorySlugFor(old.categoryId), productName: nextName, existingCodes: existingProductCodes })
+                    : old.productCode
+                  return { ...old, name: nextName, slug: nextSlug, productCode: nextCode }
+                })
+              }}
+              required
+              maxLength={180}
+            />
+            <div className="commerce-code-group">
+              <AuthField
+                id="product-code"
+                label="Mã sản phẩm"
+                placeholder="VD: NU-ATB-01"
+                value={values.productCode}
+                onChange={(event) => {
+                  setCodeEdited(true)
+                  setValues((old) => ({ ...old, productCode: event.target.value.toUpperCase() }))
+                }}
+                required
+                pattern="[A-Z0-9][A-Z0-9_-]{1,39}"
+                maxLength={40}
+              />
+              <button type="button" className="button button--outline commerce-code-btn" onClick={regenerateProductCode}>
+                <WandSparkles size={15} /> Tạo mã
+              </button>
+            </div>
             <AuthField id="product-slug" label="Slug" value={values.slug} onChange={(event) => setValues((old) => ({ ...old, slug: event.target.value }))} required pattern="[a-z0-9]+(-[a-z0-9]+)*" />
-            <label className="field"><span className="field__label">Danh mục</span><select value={values.categoryId} onChange={(event) => setValues((old) => ({ ...old, categoryId: event.target.value }))} required><option value="">Chọn danh mục</option>{data.categories.filter((category) => category.is_active).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+            <label className="field"><span className="field__label">Danh mục</span><select value={values.categoryId} onChange={(event) => {
+              const nextCategoryId = event.target.value
+              setValues((old) => ({
+                ...old,
+                categoryId: nextCategoryId,
+                productCode: !editing && !codeEdited
+                  ? buildProductCode({ categorySlug: categorySlugFor(nextCategoryId), productName: old.name, existingCodes: existingProductCodes })
+                  : old.productCode,
+              }))
+            }} required><option value="">Chọn danh mục</option>{data.categories.filter((category) => category.is_active).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
             <AuthField id="product-price" label="Giá bán (₫)" type="number" min="1" step="1000" value={values.price} onChange={(event) => setValues((old) => ({ ...old, price: event.target.value }))} required disabled={editing && !canChangePrice} />
             <AuthField id="product-compare-price" label="Giá niêm yết (₫)" type="number" min={values.price || '1'} step="1000" value={values.compareAtPrice} onChange={(event) => setValues((old) => ({ ...old, compareAtPrice: event.target.value }))} disabled={editing && !canChangePrice} />
             <label className="field"><span className="field__label">Trạng thái</span><select value={values.status} onChange={(event) => setValues((old) => ({ ...old, status: event.target.value }))}><option value="DRAFT">Bản nháp</option><option value="PUBLISHED">Đang đăng</option>{auth.hasPermission(PERMISSION.productArchive) && <option value="ARCHIVED">Đã lưu trữ</option>}</select></label>
@@ -129,8 +283,46 @@ export function ProductsManager() {
           <Status value={status} />
           <div className="commerce-form-actions"><button className="button button--primary" type="submit" disabled={saving || !data.categories.length}><Save size={16} /> Lưu sản phẩm</button><button className="button button--outline" type="button" onClick={resetForm}>Đóng</button></div>
         </form>}
-        {editing && <form className="workspace-panel commerce-editor commerce-variant-form" onSubmit={submitVariant}><h2>Thêm SKU / biến thể</h2><p className="workspace-form__hint">Thuộc tính theo dạng `size: M, color: xanh`. SKU mới có tồn ban đầu 0.</p><div className="commerce-form-grid"><AuthField id="variant-sku" label="SKU" value={variantValues.sku} onChange={(event) => setVariantValues((old) => ({ ...old, sku: event.target.value }))} required maxLength={80} /><AuthField id="variant-attributes" label="Thuộc tính" value={variantValues.attributes} onChange={(event) => setVariantValues((old) => ({ ...old, attributes: event.target.value }))} required /><AuthField id="variant-price" label="Giá riêng (tùy chọn)" type="number" min="1" step="1000" value={variantValues.priceOverride} onChange={(event) => setVariantValues((old) => ({ ...old, priceOverride: event.target.value }))} disabled={!canChangePrice} /></div><button className="button button--outline" type="submit" disabled={saving}><Plus size={15} /> Thêm SKU</button></form>}
-        {data.products.length ? <div className="commerce-record-list">{data.products.map((product) => <article className="commerce-record" key={product.id}><div className="commerce-record__main"><strong>{product.name}</strong><span>{product.category?.name || 'Chưa phân loại'} · {product.slug}</span><span>{formatPrice(Number(product.price))} · {product.status === 'PUBLISHED' ? 'Đang đăng' : product.status === 'ARCHIVED' ? 'Đã lưu trữ' : 'Bản nháp'}</span><small>{product.variants.length} SKU · {product.description || 'Chưa có mô tả'}</small></div>{canUpdate && <button className="button button--outline" type="button" onClick={() => startEdit(product)}>Chỉnh sửa</button>}</article>)}</div> : <div className="workspace-panel commerce-empty"><PackageCheck size={23} /><p>Chưa có sản phẩm. Tạo sản phẩm và SKU để bắt đầu.</p></div>}
+        {editing && <form className="workspace-panel commerce-editor commerce-variant-form" onSubmit={submitVariant}>
+          <h2>Thêm SKU / biến thể</h2>
+          <p className="workspace-form__hint">Thuộc tính theo dạng `size: M, color: xanh`. Mã SKU tự gợi ý từ mã sản phẩm và thuộc tính; SKU mới có tồn ban đầu 0 (nhập số lượng tại mục Tồn kho).</p>
+          {editingProduct?.variants?.length > 0 && (
+            <div className="commerce-sku-list" aria-label="Danh sách SKU hiện có">
+              {editingProduct.variants.map((variant) => (
+                <span className="commerce-sku-chip" key={variant.id}>
+                  <strong>{variant.sku}</strong>
+                  <small>{Object.entries(variant.attributes || {}).map(([k, v]) => `${k}: ${v}`).join(' · ')}</small>
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="commerce-form-grid">
+            <div className="commerce-code-group">
+              <AuthField id="variant-sku" label="SKU" value={variantValues.sku} onChange={(event) => { setSkuEdited(true); setVariantValues((old) => ({ ...old, sku: event.target.value.toUpperCase() })) }} required maxLength={80} />
+              <button type="button" className="button button--outline commerce-code-btn" onClick={regenerateSkuCode}>
+                <WandSparkles size={15} /> Tạo SKU
+              </button>
+            </div>
+            <AuthField
+              id="variant-attributes"
+              label="Thuộc tính"
+              value={variantValues.attributes}
+              onChange={(event) => {
+                const nextAttributes = event.target.value
+                setVariantValues((old) => ({
+                  ...old,
+                  attributes: nextAttributes,
+                  sku: skuEdited ? old.sku : buildSkuCode({ productCode: values.productCode, productSlug: values.slug, attributesText: nextAttributes, existingSkus }),
+                }))
+              }}
+              required
+            />
+            <AuthField id="variant-price" label="Giá riêng (tùy chọn)" type="number" min="1" step="1000" value={variantValues.priceOverride} onChange={(event) => setVariantValues((old) => ({ ...old, priceOverride: event.target.value }))} disabled={!canChangePrice} />
+          </div>
+          <Status value={variantStatus} />
+          <div className="commerce-form-actions"><button className="button button--outline" type="submit" disabled={saving}><Plus size={15} /> Thêm SKU</button></div>
+        </form>}
+        {data.products.length ? <div className="commerce-record-list">{data.products.map((product) => <article className="commerce-record" key={product.id}><div className="commerce-record__main"><strong>{product.name} {product.product_code && <span className="commerce-pill">{product.product_code}</span>}</strong><span>{product.category?.name || 'Chưa phân loại'} · {product.slug}</span><span>{formatPrice(Number(product.price))} · {product.status === 'PUBLISHED' ? 'Đang đăng' : product.status === 'ARCHIVED' ? 'Đã lưu trữ' : 'Bản nháp'}</span><small>{product.variants.length ? `SKU: ${product.variants.map((variant) => variant.sku).join(', ')}` : '0 SKU'} · {product.description || 'Chưa có mô tả'}</small></div>{canUpdate && <button className="button button--outline" type="button" onClick={() => startEdit(product)}>Chỉnh sửa</button>}</article>)}</div> : <div className="workspace-panel commerce-empty"><PackageCheck size={23} /><p>Chưa có sản phẩm. Tạo sản phẩm và SKU để bắt đầu.</p></div>}
       </>}
     </section>
   )

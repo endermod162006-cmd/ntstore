@@ -1,5 +1,5 @@
 import { isSupabaseConfigured, setRememberSession, supabase } from './supabaseClient'
-import { normalizePhone } from '../utils/authValidation'
+import { normalizePhone, normalizeUsername } from '../utils/authValidation'
 
 function requireSupabase() {
   if (!isSupabaseConfigured || !supabase) {
@@ -8,20 +8,48 @@ function requireSupabase() {
   return supabase
 }
 
+async function parseFunctionError(error, fallback) {
+  const response = error?.context
+  if (response && typeof response.json === 'function') {
+    try {
+      const payload = await response.clone().json()
+      if (payload?.error) return new Error(payload.error)
+    } catch { /* Ignore non-JSON error bodies. */ }
+  }
+  return error?.message ? new Error(error.message) : new Error(fallback)
+}
+
 const authCallbackUrl = () => `${window.location.origin}/auth/callback`
 
 export const authService = {
   isConfigured: isSupabaseConfigured,
 
-  async signIn({ email, password, rememberMe = true }) {
+  async signIn({ email, identifier, password, rememberMe = true }) {
     setRememberSession(rememberMe)
     const client = requireSupabase()
-    const { data, error } = await client.auth.signInWithPassword({
-      email: email.trim().toLowerCase(),
-      password,
+    const rawIdentifier = String(identifier ?? email ?? '').trim().toLowerCase()
+    if (rawIdentifier.includes('@')) {
+      const { data, error } = await client.auth.signInWithPassword({
+        email: rawIdentifier,
+        password,
+      })
+      if (error) throw error
+      return data
+    }
+
+    const { data, error } = await client.functions.invoke('login-with-identifier', {
+      body: { identifier: normalizeUsername(rawIdentifier), password },
     })
-    if (error) throw error
-    return data
+    if (error) throw await parseFunctionError(error, 'Tên đăng nhập hoặc mật khẩu chưa chính xác.')
+    if (!data?.session?.access_token || !data?.session?.refresh_token) {
+      throw new Error(data?.error || 'Tên đăng nhập hoặc mật khẩu chưa chính xác.')
+    }
+    const { data: sessionData, error: sessionError } = await client.auth.setSession({
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
+    })
+    if (sessionError) throw sessionError
+    return sessionData
   },
 
   async signUp({ email, password, fullName, phone }) {
@@ -103,12 +131,18 @@ export const authService = {
     return data
   },
 
-  async inviteStaff({ email, fullName }) {
+  async inviteStaff({ email, fullName, username = '', phone = '', password = '' }) {
     const client = requireSupabase()
     const { data, error } = await client.functions.invoke('staff-invitations', {
-      body: { email: email.trim().toLowerCase(), fullName: fullName.trim() },
+      body: {
+        email: email.trim().toLowerCase(),
+        fullName: fullName.trim(),
+        username: normalizeUsername(username),
+        phone: phone.trim() ? normalizePhone(phone) : '',
+        password,
+      },
     })
-    if (error) throw error
+    if (error) throw await parseFunctionError(error, 'Không thể tạo tài khoản nhân viên.')
     if (data?.error) throw new Error(data.error)
     return data
   },

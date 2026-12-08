@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
-import { ArrowRight, CheckCircle2, Heart, LoaderCircle, Mail, ShieldCheck, Store, Trash2, UserRound } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Heart, LoaderCircle, Lock, Mail, Phone, ShieldCheck, Store, Trash2, UserRound } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { ACCOUNT_NAVIGATION, MANAGEMENT_NAVIGATION, ROLE_LABEL } from '../auth/permissions'
 import { AuthField } from '../components/AuthField'
-import { isValidPhone } from '../utils/authValidation'
+import { isValidPhone, validateStaffForm } from '../utils/authValidation'
 import { AddressBookPage, CategoriesManager, CheckoutPage, InventoryManager, OrdersPage, ProductsManager } from './CommercePages'
 import { loadFavoriteProducts, setFavorite } from '../services/storefrontService'
 import { formatPrice } from '../data/products'
@@ -93,36 +93,72 @@ function ProfileEditor() {
   )
 }
 
-function StaffInvitationForm() {
+function StaffInvitationForm({ onCreated }) {
   const auth = useAuth()
-  const [email, setEmail] = useState('')
-  const [fullName, setFullName] = useState('')
+  const [values, setValues] = useState({ fullName: '', email: '', username: '', phone: '', password: '' })
+  const [sendInviteOnly, setSendInviteOnly] = useState(false)
+  const [errors, setErrors] = useState({})
   const [pending, setPending] = useState(false)
   const [status, setStatus] = useState(null)
 
+  const updateField = (field, value) => {
+    setValues((current) => ({ ...current, [field]: value }))
+    setErrors((current) => ({ ...current, [field]: undefined }))
+    setStatus(null)
+  }
+
   const submit = async (event) => {
     event.preventDefault()
+    const nextErrors = validateStaffForm({ ...values, sendInvite: sendInviteOnly })
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length > 0) return
     setPending(true)
     setStatus(null)
     try {
-      await auth.inviteStaff({ email, fullName })
-      setStatus({ type: 'success', message: `Đã gửi lời mời nhân viên tới ${email.trim()}.` })
-      setEmail('')
-      setFullName('')
-    } catch {
-      setStatus({ type: 'error', message: 'Không thể gửi lời mời nhân viên. Kiểm tra email và cấu hình dịch vụ rồi thử lại.' })
+      await auth.inviteStaff({
+        ...values,
+        password: sendInviteOnly ? '' : values.password,
+      })
+      setStatus({
+        type: 'success',
+        message: sendInviteOnly
+          ? `Đã gửi lời mời nhân viên tới ${values.email.trim()}.`
+          : `Đã tạo tài khoản nhân viên cho ${values.fullName.trim()} (${values.email.trim()}).`,
+      })
+      setValues({ fullName: '', email: '', username: '', phone: '', password: '' })
+      await onCreated?.()
+    } catch (error) {
+      setStatus({
+        type: 'error',
+        message: error?.message || 'Không thể tạo tài khoản nhân viên. Kiểm tra email, tên đăng nhập và cấu hình dịch vụ rồi thử lại.',
+      })
     } finally {
       setPending(false)
     }
   }
 
   return (
-    <form className="workspace-form workspace-form--inline" onSubmit={submit}>
-      <AuthField id="staff-invite-name" name="fullName" label="Họ và tên" placeholder="Họ và tên nhân viên" value={fullName} onChange={(event) => setFullName(event.target.value)} autoComplete="name" required />
-      <AuthField id="staff-invite-email" name="email" type="email" label="Email" placeholder="nhanvien@example.com" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required />
+    <form className="workspace-form" onSubmit={submit} noValidate>
+      <div className="commerce-form-grid">
+        <AuthField id="staff-invite-name" name="fullName" label="Họ và tên" placeholder="Họ và tên nhân viên" icon={UserRound} value={values.fullName} onChange={(event) => updateField('fullName', event.target.value)} error={errors.fullName} autoComplete="name" required />
+        <AuthField id="staff-invite-email" name="email" type="email" label="Email" placeholder="nhanvien@example.com" icon={Mail} value={values.email} onChange={(event) => updateField('email', event.target.value)} error={errors.email} autoComplete="email" required />
+        <AuthField id="staff-invite-username" name="username" label="Tên đăng nhập (tùy chọn)" placeholder="Tên đăng nhập (tùy chọn)" icon={UserRound} value={values.username} onChange={(event) => updateField('username', event.target.value)} error={errors.username} autoComplete="off" />
+        <AuthField id="staff-invite-phone" name="phone" type="tel" label="Số điện thoại (tùy chọn)" placeholder="Số điện thoại (tùy chọn)" icon={Phone} value={values.phone} onChange={(event) => updateField('phone', event.target.value)} error={errors.phone} autoComplete="tel" />
+        {!sendInviteOnly && (
+          <AuthField id="staff-invite-password" name="password" type="password" label="Mật khẩu nhân viên" placeholder="Mật khẩu tối thiểu 8 ký tự" icon={Lock} value={values.password} onChange={(event) => updateField('password', event.target.value)} error={errors.password} autoComplete="new-password" required />
+        )}
+      </div>
+      <label className="commerce-checkbox">
+        <input type="checkbox" checked={sendInviteOnly} onChange={(event) => { setSendInviteOnly(event.target.checked); setErrors((current) => ({ ...current, password: undefined })); setStatus(null) }} />
+        <span>Gửi email mời kích hoạt thay vì đặt mật khẩu trực tiếp</span>
+      </label>
       {status && <p className={`workspace-form__status is-${status.type}`} role="status">{status.message}</p>}
-      <button className="button button--primary" type="submit" disabled={pending || auth.status !== 'authenticated'}>{pending ? <><LoaderCircle size={16} className="spin" /> Đang gửi...</> : 'Gửi lời mời'}</button>
-      <p className="workspace-form__hint">Lời mời được gửi bằng Supabase Auth. Vai trò STAFF và phạm vi cửa hàng được gán phía máy chủ; không có trường chọn role.</p>
+      <div className="commerce-form-actions">
+        <button className="button button--primary" type="submit" disabled={pending || auth.status !== 'authenticated'}>
+          {pending ? <><LoaderCircle size={16} className="spin" /> Đang xử lý...</> : sendInviteOnly ? 'Gửi lời mời' : 'Tạo tài khoản nhân viên'}
+        </button>
+      </div>
+      <p className="workspace-form__hint">Chỉ Chủ cửa hàng (Owner) mới có quyền tạo nhân viên. Vai trò STAFF và phạm vi cửa hàng được gán tự động phía máy chủ; đăng ký công khai ngoài trang chủ luôn là Khách hàng.</p>
     </form>
   )
 }
@@ -212,7 +248,7 @@ function StaffManagementPage() {
     catch { setStatus({ type: 'error', message: 'Không thể đổi trạng thái nhân viên.' }) }
     finally { setBusyId('') }
   }
-  return <section className="workspace-page"><span className="workspace-kicker">Quản lý cửa hàng</span><h1>Nhân viên</h1><p className="workspace-lead">Owner có thể mời, cập nhật hồ sơ và vô hiệu hóa quyền Staff trong cửa hàng này.</p><div className="workspace-panel commerce-editor"><h2>Mời nhân viên</h2><StaffInvitationForm /></div><StatusMessage value={status} />{loading ? <p className="commerce-loading"><LoaderCircle className="spin" size={17} /> Đang tải danh sách nhân viên...</p> : failed ? <div className="workspace-panel workspace-panel--placeholder"><p>Không tải được danh sách nhân viên; kiểm tra migration thứ ba và quyền quản trị.</p><button className="button button--outline" onClick={() => void refresh()}>Thử lại</button></div> : <div className="commerce-record-list">{staff.map((member) => <article className="commerce-record staff-record" key={member.staff_id}><div className="commerce-record__main"><strong>{member.full_name || 'Chưa có tên'}</strong><span>{member.email}</span><span>{member.phone || 'Chưa có số điện thoại'} · {member.account_status === 'ACTIVE' ? 'Tài khoản đã kích hoạt' : 'Tài khoản bị vô hiệu hóa'}</span><small>{member.is_active ? 'Được phép truy cập quản trị' : 'Đã ngừng quyền Staff'}</small></div><div className="commerce-form-actions"><button type="button" className="button button--outline" onClick={() => edit(member)}>Sửa hồ sơ</button><button type="button" className="button button--outline" disabled={busyId === member.staff_id || (member.account_status !== 'ACTIVE' && !member.is_active)} onClick={() => void toggleActive(member)}>{member.is_active ? 'Vô hiệu hóa' : 'Kích hoạt'}</button></div>{editingId === member.staff_id && <form className="staff-edit-form" onSubmit={save}><AuthField id={`staff-name-${member.staff_id}`} label="Họ tên" value={draft.fullName} onChange={(event) => setDraft((current) => ({ ...current, fullName: event.target.value }))} required minLength={2} maxLength={120} /><AuthField id={`staff-phone-${member.staff_id}`} label="Số điện thoại" type="tel" value={draft.phone} onChange={(event) => setDraft((current) => ({ ...current, phone: event.target.value }))} maxLength={30} /><div className="commerce-form-actions"><button className="button button--primary" disabled={busyId === member.staff_id}>Lưu</button><button type="button" className="button button--outline" onClick={() => setEditingId('')}>Hủy</button></div></form>}</article>)}{!staff.length && <p className="workspace-notice">Chưa có nhân viên trong cửa hàng.</p>}</div>}</section>
+  return <section className="workspace-page"><span className="workspace-kicker">Quản lý cửa hàng</span><h1>Nhân viên</h1><p className="workspace-lead">Owner có thể tạo tài khoản, mời, cập nhật hồ sơ và vô hiệu hóa quyền Staff trong cửa hàng này.</p><div className="workspace-panel commerce-editor"><h2>Tạo tài khoản nhân viên</h2><StaffInvitationForm onCreated={refresh} /></div><StatusMessage value={status} />{loading ? <p className="commerce-loading"><LoaderCircle className="spin" size={17} /> Đang tải danh sách nhân viên...</p> : failed ? <div className="workspace-panel workspace-panel--placeholder"><p>Không tải được danh sách nhân viên; kiểm tra migration và quyền quản trị.</p><button className="button button--outline" onClick={() => void refresh()}>Thử lại</button></div> : <div className="commerce-record-list">{staff.map((member) => <article className="commerce-record staff-record" key={member.staff_id}><div className="commerce-record__main"><strong>{member.full_name || 'Chưa có tên'}</strong><span>{member.username ? `@${member.username} · ` : ''}{member.email}</span><span>{member.phone || 'Chưa có số điện thoại'} · {member.account_status === 'ACTIVE' ? 'Tài khoản đã kích hoạt' : 'Tài khoản bị vô hiệu hóa'}</span><small>{member.is_active ? 'Được phép truy cập quản trị' : 'Đã ngừng quyền Staff'}</small></div><div className="commerce-form-actions"><button type="button" className="button button--outline" onClick={() => edit(member)}>Sửa hồ sơ</button><button type="button" className="button button--outline" disabled={busyId === member.staff_id || (member.account_status !== 'ACTIVE' && !member.is_active)} onClick={() => void toggleActive(member)}>{member.is_active ? 'Vô hiệu hóa' : 'Kích hoạt'}</button></div>{editingId === member.staff_id && <form className="staff-edit-form" onSubmit={save}><AuthField id={`staff-name-${member.staff_id}`} label="Họ tên" value={draft.fullName} onChange={(event) => setDraft((current) => ({ ...current, fullName: event.target.value }))} required minLength={2} maxLength={120} /><AuthField id={`staff-phone-${member.staff_id}`} label="Số điện thoại" type="tel" value={draft.phone} onChange={(event) => setDraft((current) => ({ ...current, phone: event.target.value }))} maxLength={30} /><div className="commerce-form-actions"><button className="button button--primary" disabled={busyId === member.staff_id}>Lưu</button><button type="button" className="button button--outline" onClick={() => setEditingId('')}>Hủy</button></div></form>}</article>)}{!staff.length && <p className="workspace-notice">Chưa có nhân viên trong cửa hàng.</p>}</div>}</section>
 }
 
 function StatusMessage({ value }) {

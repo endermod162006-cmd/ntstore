@@ -67,7 +67,7 @@ export async function loadStorefrontCatalog() {
   const categoryById = new Map((categoryRows || []).map((category) => [category.id, category]))
   const { data: productRows, error: productError } = await supabase
     .from('products')
-    .select('id, category_id, name, slug, description, price, compare_at_price, created_at')
+    .select('id, category_id, product_code, name, slug, description, price, compare_at_price, created_at')
     .eq('store_id', store.id)
     .eq('status', 'PUBLISHED')
     .order('created_at', { ascending: false })
@@ -115,6 +115,7 @@ export async function loadStorefrontCatalog() {
       storeId: store.id,
       category: dbCategory.slug,
       categoryLabel: category?.title || dbCategory.name,
+      productCode: row.product_code || '',
       name: row.name,
       description: row.description,
       price: Number(firstVariant?.price_override ?? row.price),

@@ -26,7 +26,7 @@ Migration `supabase/migrations/20261207000100_auth_rbac_foundation.sql` tạo:
 | Bảng | Mục đích |
 |---|---|
 | `stores` | Phạm vi cửa hàng cho Staff/Owner |
-| `profiles` | Họ tên, điện thoại và trạng thái tài khoản; khóa ngoại tới `auth.users` |
+| `profiles` | Họ tên, tên đăng nhập (`username`), điện thoại và trạng thái tài khoản; khóa ngoại tới `auth.users` |
 | `roles` | `CUSTOMER`, `STAFF`, `OWNER` |
 | `permissions` | Danh mục mã quyền |
 | `role_permissions` | Ánh xạ quyền được khai báo rõ theo role; Owner không tự kế thừa quyền Customer |
@@ -162,7 +162,8 @@ Route tài khoản có hồ sơ, địa chỉ, favorites, chat text, đơn hàng
 | Endpoint | Bảo vệ | Tác dụng |
 |---|---|---|
 | `GET /functions/v1/auth-context` | JWT Supabase | Trả context của user đã xác thực |
-| `POST /functions/v1/staff-invitations` | JWT + `staff.create` + store scope | Mời email, gán role STAFF phía server, ghi audit log |
+| `POST /functions/v1/login-with-identifier` | verify JWT tắt (endpoint đăng nhập), kiểm tra CORS | Tra cứu `profiles.username` phía server, đăng nhập qua Supabase Auth và trả session mà không lộ email |
+| `POST /functions/v1/staff-invitations` | JWT + `staff.create` + store scope | Tạo trực tiếp (khi có mật khẩu) hoặc gửi email mời tài khoản role STAFF phía server, ghi audit log |
 | `POST /functions/v1/bootstrap-owner` | `x-bootstrap-token` bí mật server, verify JWT tắt có chủ đích | Tạo store và mời Owner đầu tiên; guard database khóa yêu cầu cạnh tranh |
 
 ### Database RPC commerce

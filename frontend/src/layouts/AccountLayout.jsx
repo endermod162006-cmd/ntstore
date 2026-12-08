@@ -10,8 +10,9 @@ export default function AccountLayout() {
   const items = ACCOUNT_NAVIGATION.filter((item) => auth.hasPermission(item.permission))
 
   const handleSignOut = async () => {
-    await auth.signOut()
+    const signOutPromise = auth.signOut()
     navigate('/', { replace: true })
+    await signOutPromise
   }
 
   return (

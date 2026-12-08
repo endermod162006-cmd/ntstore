@@ -453,7 +453,7 @@ function ProductDialog({ product, canCart, onAddToCart, addStatus }) {
   return (
     <div className="product-dialog">
       <SafeImage key={product.id} className="product-dialog__image" src={product.image} alt={product.imageAlt || product.name} />
-      <div><span className="product-dialog__eyebrow">{product.isDemo ? 'Sản phẩm mẫu' : 'Sản phẩm T-clothes'}</span><h3>{product.name}</h3><div className="product-dialog__price"><strong>{formatPrice(price)}</strong>{discount && <del>{formatPrice(product.originalPrice)}</del>}</div>{product.isDemo && <p>Đã bán minh họa: {formatSold(product.soldCount)}</p>}{product.description && <p>{product.description}</p>}
+      <div><span className="product-dialog__eyebrow">{product.isDemo ? 'Sản phẩm mẫu' : 'Sản phẩm T-clothes'}</span><h3>{product.name}</h3><div className="product-dialog__price"><strong>{formatPrice(price)}</strong>{discount && <del>{formatPrice(product.originalPrice)}</del>}</div>{product.productCode && <p className="product-dialog__sku">Mã sản phẩm: {product.productCode}</p>}{product.isDemo && <p>Đã bán minh họa: {formatSold(product.soldCount)}</p>}{product.description && <p>{product.description}</p>}
         {variants.length > 1 && <label className="product-variant-select"><span>Chọn phân loại</span><select value={variantId} onChange={(event) => setVariantId(event.target.value)}>{variants.map((variant) => <option value={variant.id} key={variant.id}>{Object.entries(variant.attributes || {}).map(([key, value]) => `${key}: ${value}`).join(' · ') || variant.sku}</option>)}</select></label>}
         {variants.length === 1 && <p className="product-dialog__sku">SKU: {variants[0].sku}</p>}
         <p className="dialog-disclaimer">{product.isDemo ? 'Thông tin và giá chỉ để minh họa.' : 'Tồn kho được kiểm tra lại khi đặt hàng.'}</p>
@@ -482,6 +482,8 @@ function AuthEntryRoute({ mode, initialSubView = 'auth' }) {
   const location = useLocation()
   const navigate = useNavigate()
   const requestedPath = new URLSearchParams(location.search).get('next')
+  const initialStatus = location.state?.authStatus || null
+  const initialIdentifier = location.state?.loginIdentifier || ''
 
   if (auth.status === 'loading') return <AuthLoadingState />
   if (auth.status === 'authenticated') return <Navigate to={postAuthPath(auth.permissions, requestedPath)} replace />
@@ -490,9 +492,11 @@ function AuthEntryRoute({ mode, initialSubView = 'auth' }) {
     <AuthPage
       mode={mode}
       initialSubView={initialSubView}
+      initialStatus={initialStatus}
+      initialIdentifier={initialIdentifier}
       googleNextPath={requestedPath || roleHomeFromPermissions(auth.permissions)}
-      onModeChange={(nextMode) => navigate(nextMode === 'register' ? '/dang-ky' : '/dang-nhap')}
-      onBackToLogin={() => navigate('/dang-nhap')}
+      onModeChange={(nextMode, options) => navigate(`${nextMode === 'register' ? '/dang-ky' : '/dang-nhap'}${location.search}`, options)}
+      onBackToLogin={() => navigate(`/dang-nhap${location.search}`)}
       onBackHome={() => navigate('/')}
       onAuthSuccess={(access) => navigate(postAuthPath(access?.permissions || [], requestedPath), { replace: true })}
     />

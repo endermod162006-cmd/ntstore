@@ -13,6 +13,7 @@ export function AuthProvider({ children }) {
   const [authError, setAuthError] = useState('')
   const requestId = useRef(0)
   const sessionRef = useRef(null)
+  const registeringRef = useRef(false)
 
   const refreshAccessContext = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) return null
@@ -50,7 +51,7 @@ export function AuthProvider({ children }) {
 
     let mounted = true
     const subscription = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (!mounted) return
+      if (!mounted || registeringRef.current) return
       sessionRef.current = nextSession
       setSession(nextSession)
       if (!nextSession) {
@@ -106,7 +107,26 @@ export function AuthProvider({ children }) {
   }, [refreshAccessContext])
 
   const signIn = useCallback(async (values) => authService.signIn(values), [])
-  const signUp = useCallback(async (values) => authService.signUp(values), [])
+  const signUp = useCallback(async (values) => {
+    registeringRef.current = true
+    try {
+      const data = await authService.signUp(values)
+      const hadSession = Boolean(data?.session)
+      if (hadSession) {
+        requestId.current += 1
+        await authService.signOut()
+        sessionRef.current = null
+        setSession(null)
+        setAccessContext(null)
+        setAccessState('idle')
+        setSessionState('anonymous')
+        setAuthError('')
+      }
+      return { ...data, hadSession }
+    } finally {
+      registeringRef.current = false
+    }
+  }, [])
   const signInWithGoogle = useCallback(async (nextPath) => authService.signInWithGoogle(nextPath), [])
   const requestPasswordReset = useCallback(async (email) => authService.requestPasswordReset(email), [])
   const updatePassword = useCallback(async (password) => authService.updatePassword(password), [])
@@ -155,6 +175,7 @@ export function AuthProvider({ children }) {
     profile: accessContext ? {
       id: accessContext.user_id,
       fullName: accessContext.full_name || '',
+      username: accessContext.username || '',
       phone: accessContext.phone || '',
       accountStatus: accessContext.account_status,
     } : null,

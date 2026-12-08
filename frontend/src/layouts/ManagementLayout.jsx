@@ -12,8 +12,9 @@ export default function ManagementLayout() {
   const items = MANAGEMENT_NAVIGATION.filter((item) => auth.hasPermission(item.permission))
 
   const handleSignOut = async () => {
-    await auth.signOut()
+    const signOutPromise = auth.signOut()
     navigate('/', { replace: true })
+    await signOutPromise
   }
 
   return (

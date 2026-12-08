@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { isValidEmail, jsonResponse, requestOrigin, safeError } from '../_shared/http.ts'
+import { isValidEmail, isValidUsername, jsonResponse, normalizeUsername, requestOrigin, safeError } from '../_shared/http.ts'
 
 Deno.serve(async (request) => {
   const origin = requestOrigin(request)
@@ -34,7 +34,7 @@ Deno.serve(async (request) => {
     return safeError('Bạn không có quyền mời nhân viên.', 403, origin)
   }
 
-  let input: { email?: unknown; fullName?: unknown }
+  let input: { email?: unknown; fullName?: unknown; username?: unknown; phone?: unknown; password?: unknown }
   try {
     input = await request.json()
   } catch {
@@ -42,19 +42,67 @@ Deno.serve(async (request) => {
   }
   const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''
   const fullName = typeof input.fullName === 'string' ? input.fullName.trim() : ''
-  if (!isValidEmail(email) || fullName.length < 2 || fullName.length > 120) {
-    return safeError('Hãy nhập email hợp lệ và họ tên từ 2 đến 120 ký tự.', 400, origin)
+  const username = typeof input.username === 'string' ? normalizeUsername(input.username) : ''
+  const phone = typeof input.phone === 'string' ? input.phone.trim() : ''
+  const password = typeof input.password === 'string' ? input.password : ''
+  const hasPassword = password.length > 0
+  if (
+    !isValidEmail(email)
+    || fullName.length < 2 || fullName.length > 120
+    || (username && !isValidUsername(username))
+    || phone.length > 30
+    || (hasPassword && (password.length < 8 || password.length > 128))
+  ) {
+    return safeError('Hãy nhập họ tên, email, tên đăng nhập và mật khẩu (tối thiểu 8 ký tự) hợp lệ.', 400, origin)
   }
 
   const admin = createClient(url, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   })
-  const { data: invite, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
-    data: { full_name: fullName },
-    redirectTo: `${appUrl.replace(/\/$/, '')}/auth/callback`,
-  })
+  if (username) {
+    const { data: existingUsername, error: usernameCheckError } = await admin
+      .from('profiles')
+      .select('id')
+      .eq('username', username)
+      .maybeSingle()
+    if (usernameCheckError) {
+      return safeError('Không thể kiểm tra tên đăng nhập.', 500, origin)
+    }
+    if (existingUsername) {
+      return safeError('Tên đăng nhập đã được sử dụng.', 409, origin)
+    }
+  }
+
+  const authResult = hasPassword
+    ? await admin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { full_name: fullName, phone: phone || null },
+      })
+    : await admin.auth.admin.inviteUserByEmail(email, {
+        data: { full_name: fullName, phone: phone || null },
+        redirectTo: `${appUrl.replace(/\/$/, '')}/auth/callback`,
+      })
+  const { data: invite, error: inviteError } = authResult
   if (inviteError || !invite.user) {
-    return safeError('Không thể gửi lời mời. Kiểm tra email và trạng thái tài khoản rồi thử lại.', 409, origin)
+    return safeError(
+      hasPassword
+        ? 'Không thể tạo tài khoản. Email này có thể đã tồn tại trong hệ thống.'
+        : 'Không thể gửi lời mời. Kiểm tra email và cấu hình gửi thư rồi thử lại.',
+      409,
+      origin,
+    )
+  }
+
+  const { error: profileError } = await admin.from('profiles').update({
+    full_name: fullName,
+    phone: phone || null,
+    ...(username ? { username } : {}),
+  }).eq('id', invite.user.id)
+  if (profileError) {
+    await admin.auth.admin.deleteUser(invite.user.id)
+    return safeError('Không thể lưu tên đăng nhập hoặc hồ sơ nhân viên.', 409, origin)
   }
 
   const { error: roleError } = await admin.from('user_roles').upsert({
@@ -67,17 +115,17 @@ Deno.serve(async (request) => {
 
   if (roleError) {
     await admin.auth.admin.deleteUser(invite.user.id)
-    return safeError('Không thể gán vai trò nhân viên. Lời mời đã bị hủy.', 500, origin)
+    return safeError('Không thể gán vai trò nhân viên. Tài khoản đã bị hủy.', 500, origin)
   }
 
   await admin.from('audit_logs').insert({
     actor_id: actor.id,
     store_id: access.store_id,
-    action: 'staff.invited',
+    action: hasPassword ? 'staff.created' : 'staff.invited',
     resource_type: 'user',
     resource_id: invite.user.id,
-    new_value: { role: 'STAFF', email },
+    new_value: { role: 'STAFF', email, username: username || null },
   })
 
-  return jsonResponse({ invited: true, email }, 201, origin)
+  return jsonResponse({ created: hasPassword, invited: !hasPassword, email, username: username || null }, 201, origin)
 })

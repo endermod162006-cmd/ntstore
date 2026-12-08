@@ -178,17 +178,34 @@ function LegalNoticeDialog({ topic, onClose }) {
 }
 
 function authErrorMessage(error, fallback) {
-  const message = String(error?.message || '').toLowerCase()
-  if (message.includes('invalid login credentials')) return 'Email hoặc mật khẩu chưa chính xác.'
-  if (message.includes('email not confirmed')) return 'Email chưa được xác minh. Hãy mở thư xác minh trong hộp thư của bạn.'
-  if (message.includes('password should be at least')) return 'Mật khẩu chưa đáp ứng độ dài tối thiểu.'
-  if (message.includes('rate limit') || message.includes('too many requests')) return 'Bạn thao tác quá nhanh. Hãy đợi một chút rồi thử lại.'
-  if (message.includes('already registered') || message.includes('already been registered')) return 'Email này đã có tài khoản. Hãy đăng nhập hoặc khôi phục mật khẩu.'
-  if (message.includes('invalid email')) return 'Email chưa đúng định dạng.'
+  const raw = String(error?.message || '').trim()
+  const message = raw.toLowerCase()
+  const code = String(error?.code || '').toLowerCase()
+  if (message.includes('tên đăng nhập hoặc mật khẩu chưa chính xác') || message.includes('tài khoản đã bị vô hiệu hóa') || message.includes('tên đăng nhập đã được sử dụng')) {
+    return raw
+  }
+  if (message.includes('invalid login credentials') || code === 'invalid_credentials') return 'Tên đăng nhập, email hoặc mật khẩu chưa chính xác.'
+  if (message.includes('email not confirmed') || code === 'email_not_confirmed') return 'Email chưa được xác minh. Hãy mở thư xác minh trong hộp thư của bạn.'
+  if (message.includes('password should be at least') || code === 'weak_password') return 'Mật khẩu chưa đáp ứng độ dài tối thiểu.'
+  if (code.includes('rate_limit') || message.includes('rate limit') || message.includes('too many requests') || message.includes('only request this after')) {
+    return 'Bạn thao tác quá nhanh hoặc email xác minh vừa được gửi. Hãy kiểm tra hộp thư và đợi khoảng 1 phút rồi thử lại.'
+  }
+  if (code === 'user_already_exists' || code === 'email_exists' || message.includes('already registered') || message.includes('already been registered')) return 'Email này đã có tài khoản. Hãy đăng nhập hoặc khôi phục mật khẩu.'
+  if (code === 'email_address_invalid' || message.includes('invalid email')) return 'Email chưa đúng định dạng.'
   return fallback
 }
 
-export default function AuthPage({ mode, onModeChange, onBackHome, onBackToLogin, onAuthSuccess, initialSubView = 'auth', googleNextPath = '/' }) {
+export default function AuthPage({
+  mode,
+  onModeChange,
+  onBackHome,
+  onBackToLogin,
+  onAuthSuccess,
+  initialSubView = 'auth',
+  initialStatus = null,
+  initialIdentifier = '',
+  googleNextPath = '/',
+}) {
   const auth = useAuth()
   const [subView, setSubView] = useState(initialSubView)
   const [legalTopic, setLegalTopic] = useState(null)
@@ -221,13 +238,16 @@ export default function AuthPage({ mode, onModeChange, onBackHome, onBackToLogin
 
   useEffect(() => {
     setSubView(initialSubView)
-    setStatus(null)
+    setStatus(initialStatus)
+    if (mode === 'login' && initialIdentifier) {
+      setLoginValues((prev) => ({ ...prev, identifier: initialIdentifier, password: '' }))
+    }
     setLoginErrors({})
     setRegisterErrors({})
     setForgotError('')
     setResetErrors({})
     headingRef.current?.focus({ preventScroll: true })
-  }, [mode, initialSubView])
+  }, [mode, initialSubView, initialStatus, initialIdentifier])
 
   const showcase = SHOWCASE_COPY[mode] || SHOWCASE_COPY.login
 
@@ -235,7 +255,7 @@ export default function AuthPage({ mode, onModeChange, onBackHome, onBackToLogin
     if (nextMode === mode && subView === 'auth') return
     setSubView('auth')
     setStatus(null)
-    onModeChange(nextMode)
+    onModeChange(nextMode, { state: null })
   }
 
   const handleTabKeyDown = (event) => {
@@ -273,7 +293,7 @@ export default function AuthPage({ mode, onModeChange, onBackHome, onBackToLogin
     setIsSubmitting(true)
     setStatus(null)
     try {
-      await auth.signIn({ email: loginValues.identifier, password: loginValues.password, rememberMe: loginValues.rememberMe })
+      await auth.signIn({ identifier: loginValues.identifier, password: loginValues.password, rememberMe: loginValues.rememberMe })
       const access = await auth.refreshAccessContext()
       setStatus({ type: 'success', message: 'Đăng nhập thành công.' })
       onAuthSuccess?.(access)
@@ -301,13 +321,30 @@ export default function AuthPage({ mode, onModeChange, onBackHome, onBackToLogin
     setStatus(null)
     try {
       const data = await auth.signUp(registerValues)
-      if (data.session) {
-        const access = await auth.refreshAccessContext()
-        setStatus({ type: 'success', message: 'Tạo tài khoản thành công.' })
-        onAuthSuccess?.(access)
-      } else {
-        setStatus({ type: 'success', message: 'Nếu email hợp lệ và chưa được đăng ký, hướng dẫn xác minh đã được gửi. Hãy kiểm tra hộp thư để kích hoạt tài khoản.' })
+      const registeredEmail = registerValues.email.trim().toLowerCase()
+      const hadSession = Boolean(data.hadSession ?? data.session)
+      const nextStatus = {
+        type: 'success',
+        message: hadSession
+          ? 'Tạo tài khoản thành công. Vui lòng đăng nhập để tiếp tục.'
+          : 'Đã gửi đăng ký tài khoản. Nếu hệ thống yêu cầu xác minh email, hãy kiểm tra hộp thư rồi đăng nhập tại đây.',
       }
+      setRegisterValues({
+        fullName: '',
+        email: '',
+        phone: '',
+        password: '',
+        confirmPassword: '',
+        acceptTerms: false,
+      })
+      setSubView('auth')
+      onModeChange('login', {
+        replace: true,
+        state: {
+          authStatus: nextStatus,
+          loginIdentifier: registeredEmail,
+        },
+      })
     } catch (error) {
       setStatus({ type: 'error', message: authErrorMessage(error, 'Không thể tạo tài khoản. Hãy thử lại.') })
     } finally {
@@ -551,10 +588,10 @@ export default function AuthPage({ mode, onModeChange, onBackHome, onBackToLogin
                   <AuthField
                     id="login-identifier"
                     name="identifier"
-                    label="Email"
-                    placeholder="email@example.com"
-                    autoComplete="email"
-                    icon={Mail}
+                    label="Email hoặc tên đăng nhập"
+                    placeholder="Email hoặc tên đăng nhập"
+                    autoComplete="username"
+                    icon={UserRound}
                     value={loginValues.identifier}
                     onChange={(event) => updateLoginField('identifier', event.target.value)}
                     error={loginErrors.identifier}
