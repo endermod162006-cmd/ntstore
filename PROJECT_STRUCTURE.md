@@ -1,0 +1,69 @@
+# Cấu trúc dự án T-clothes
+
+Repository dùng một ứng dụng React/Vite cho storefront, tài khoản và quản trị. Supabase quản lý danh tính, PostgreSQL, Row Level Security (RLS) và một số thao tác đặc quyền phía server. Các thư mục chỉ được tạo khi đã có mã nguồn thực tế.
+
+```text
+ntstore/
+├── .github/                         # Cấu hình GitHub hiện có
+├── backend/                         # Chưa có API riêng; thao tác đặc quyền dùng Supabase Edge Functions
+├── database/                        # Thư mục cũ, hiện chưa chứa migration đang dùng
+├── docs/
+│   ├── architecture/
+│   │   └── auth-rbac.md              # Kiến trúc đăng nhập, vai trò, quyền và route
+│   └── deployment/
+│       └── supabase-vercel.md        # Cấu hình môi trường và triển khai
+├── frontend/
+│   ├── src/
+│   │   ├── assets/                   # Ảnh giao diện và logo T-clothes
+│   │   ├── auth/                     # AuthProvider, quyền tập trung, route guards
+│   │   ├── components/               # Biểu mẫu xác thực và thương hiệu dùng chung
+│   │   ├── data/                     # Sản phẩm minh họa của storefront
+│   │   ├── layouts/                  # AccountLayout và ManagementLayout
+│   │   ├── pages/                    # Auth, commerce, chat, account và management screens
+│   │   ├── services/                 # Supabase auth, storefront, cart, commerce, chat và management
+│   │   ├── styles/                   # Token màu, storefront, auth và workspace
+│   │   ├── utils/                    # Validate biểu mẫu
+│   │   ├── App.jsx                   # React Router và route theo permission
+│   │   └── main.jsx                  # BrowserRouter, AuthProvider và stylesheet
+│   ├── tests/                        # Unit test quyền, redirect và validate
+│   ├── .env.example                  # Biến Vite mẫu, không chứa khóa thật
+│   ├── package.json
+│   ├── vercel.json                   # Rewrite để tải lại các client-side route
+│   └── COLOR_SYSTEM.md               # Quy chuẩn màu T-clothes
+├── scripts/                          # Script phát triển/triển khai khi có nhu cầu
+├── supabase/
+│   ├── .env.example                  # Biến Edge Function mẫu, không chứa secret thật
+│   ├── functions/
+│   │   ├── _shared/http.ts           # CORS và phản hồi HTTP dùng chung
+│   │   ├── auth-context/             # Endpoint đọc ngữ cảnh phiên đã xác minh
+│   │   ├── bootstrap-owner/          # Khởi tạo Owner đầu tiên, dùng secret server
+│   │   └── staff-invitations/        # Mời Staff, kiểm tra quyền ở server
+│   ├── migrations/
+│   │   ├── 20261207000100_auth_rbac_foundation.sql # Auth, RBAC, store, audit
+│   │   ├── 20261207000200_commerce_schema_and_rls.sql # Catalog, cart, orders, stock, chat
+│   │   └── 20261207000300_store_operations.sql # Staff, banners/promotions, settings, revenue
+│   └── config.toml
+├── tests/                            # Dành cho integration/security/e2e; chưa có test live
+├── .env.example                      # Ghi chú về biến môi trường frontend
+├── .gitignore
+├── AGENT.md                          # Bối cảnh và quy tắc cho AI/lập trình viên
+├── README.md
+└── vercel.json                       # Chỉ giữ cấu hình gốc; Vercel Root Directory là frontend
+```
+
+## Trạng thái các phần
+
+| Phần | Hiện trạng |
+|---|---|
+| Storefront | Khi Supabase cấu hình, trang chủ đọc sản phẩm/danh mục/ảnh từ database; catalog mẫu chỉ dùng development chưa cấu hình |
+| Authentication | Có luồng email/mật khẩu, xác minh email qua Supabase Auth, Google OAuth, khôi phục/đặt lại mật khẩu và session |
+| RBAC | Có role/permission seed, context server, protected routes và RLS cho hồ sơ/role/audit log |
+| Owner/Staff | Có Edge Function bootstrap Owner và mời Staff; chỉ hoạt động sau khi cấu hình Supabase, SMTP và secrets |
+| Commerce database | Có schema/RLS cho catalog, variants/images, tồn kho, cart, địa chỉ, orders, favorites, reviews, chat, banners, promotions và cài đặt công khai; RPC checkout hỗ trợ discount, staff management, audit và doanh thu |
+| Storefront data | Catalog/danh mục/ảnh, banner active và favorites dùng Supabase khi cấu hình; guest cart local, Customer cart database, dialog sản phẩm; chưa có trang chi tiết sản phẩm riêng |
+| Account UI | Hồ sơ, địa chỉ, đơn hàng, checkout COD, favorites và chat text đã có màn/service; chưa xác minh trên Supabase live |
+| Management UI | Sản phẩm/SKU, danh mục, inventory, orders, chat, banner/promotion, Staff lifecycle, report doanh thu, cài đặt liên hệ và audit log có UI/service; review moderation chưa có |
+| Storage, realtime, payment | Chat text dùng subscription Realtime trong client; publication do migration đăng ký. Chưa cấu hình live, upload Storage, thanh toán online hay notifications |
+| Deploy | Có cấu hình SPA rewrite; chưa có project Supabase/Vercel production để triển khai hoặc xác nhận |
+
+`database/` và `backend/` hiện chưa phải nơi lưu nguồn dữ liệu đang chạy. Ba migration trong `supabase/migrations/` là schema nguồn. Chúng chưa được áp dụng hoặc kiểm thử trên project Supabase live. Luồng ứng dụng dựa vào migration; không coi route/UI là bằng chứng migration đã triển khai.

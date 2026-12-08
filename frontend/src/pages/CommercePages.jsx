@@ -1,0 +1,319 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router'
+import { ArrowRight, LoaderCircle, PackageCheck, Plus, RotateCcw, Save, Star, Trash2, Warehouse } from 'lucide-react'
+import { useAuth } from '../auth/AuthProvider'
+import { PERMISSION } from '../auth/permissions'
+import { formatPrice } from '../data/products'
+import { checkoutCart, findActiveCartForCustomer, loadCart } from '../services/cartService'
+import {
+  adjustInventory,
+  createProductReview,
+  createProductVariant,
+  listAddresses,
+  listCategories,
+  listInventory,
+  listManagedProducts,
+  listOrders,
+  removeAddress,
+  saveAddress,
+  saveCategory,
+  saveProduct,
+  setDefaultAddress,
+  setOrderStatus,
+} from '../services/commerceService'
+import { AuthField } from '../components/AuthField'
+import { isValidPhone } from '../utils/authValidation'
+
+function Status({ value }) {
+  if (!value) return null
+  return <p className={`workspace-form__status is-${value.type}`} role={value.type === 'error' ? 'alert' : 'status'}>{value.message}</p>
+}
+
+function Loading({ label = 'Đang tải dữ liệu...' }) {
+  return <p className="commerce-loading"><LoaderCircle size={17} className="spin" aria-hidden="true" /> {label}</p>
+}
+
+function DataError({ onRetry }) {
+  return <div className="workspace-panel commerce-error"><p>Không tải được dữ liệu. Kiểm tra cấu hình Supabase, migration và quyền truy cập.</p><button className="button button--outline" type="button" onClick={onRetry}><RotateCcw size={15} /> Thử lại</button></div>
+}
+
+const initialProduct = { name: '', slug: '', categoryId: '', description: '', price: '', compareAtPrice: '', status: 'DRAFT' }
+
+function slugFromName(value) {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+}
+
+export function ProductsManager() {
+  const auth = useAuth()
+  const [data, setData] = useState({ categories: [], products: [] })
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [editing, setEditing] = useState(null)
+  const [values, setValues] = useState(initialProduct)
+  const [variantValues, setVariantValues] = useState({ sku: '', attributes: 'size: M, color: trắng', priceOverride: '' })
+  const [status, setStatus] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const canCreate = auth.hasPermission(PERMISSION.productCreate)
+  const canUpdate = auth.hasPermission(PERMISSION.productUpdate)
+  const canChangePrice = auth.hasPermission(PERMISSION.productPriceUpdate)
+
+  const refresh = async () => {
+    if (!auth.storeId) { setLoading(false); setFailed(true); return }
+    setLoading(true)
+    try { setData(await listManagedProducts(auth.storeId)); setFailed(false) }
+    catch { setFailed(true) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { void refresh() }, [auth.storeId])
+
+  const startEdit = (product) => {
+    setEditing(product.id)
+    setValues({
+      name: product.name,
+      slug: product.slug,
+      categoryId: product.category_id,
+      description: product.description,
+      price: String(product.price),
+      compareAtPrice: product.compare_at_price == null ? '' : String(product.compare_at_price),
+      status: product.status,
+    })
+    setStatus(null)
+  }
+  const resetForm = () => { setEditing(null); setValues(initialProduct); setStatus(null) }
+
+  const submitProduct = async (event) => {
+    event.preventDefault()
+    if (!auth.storeId) return
+    setSaving(true); setStatus(null)
+    try {
+      await saveProduct(auth.storeId, values, editing)
+      setStatus({ type: 'success', message: editing ? 'Đã cập nhật sản phẩm.' : 'Đã tạo sản phẩm.' })
+      resetForm()
+      await refresh()
+    } catch {
+      setStatus({ type: 'error', message: 'Không thể lưu sản phẩm. Kiểm tra slug, danh mục, quyền giá và trạng thái.' })
+    } finally { setSaving(false) }
+  }
+
+  const submitVariant = async (event) => {
+    event.preventDefault()
+    if (!editing) return
+    setSaving(true); setStatus(null)
+    try {
+      await createProductVariant(editing, variantValues)
+      setVariantValues({ sku: '', attributes: 'size: M, color: trắng', priceOverride: '' })
+      setStatus({ type: 'success', message: 'Đã thêm SKU; tồn kho khởi tạo bằng 0.' })
+      await refresh()
+    } catch {
+      setStatus({ type: 'error', message: 'Không thể thêm SKU. Mã SKU phải duy nhất và giá phải hợp lệ.' })
+    } finally { setSaving(false) }
+  }
+
+  return (
+    <section className="workspace-page">
+      <span className="workspace-kicker">Catalog cửa hàng</span><h1>Sản phẩm</h1>
+      <p className="workspace-lead">Sản phẩm được giới hạn theo store. Giá và trạng thái đăng bán tiếp tục được kiểm tra bởi PostgreSQL.</p>
+      {loading ? <Loading /> : failed ? <DataError onRetry={refresh} /> : <>
+        <div className="commerce-toolbar"><span>{data.products.length} sản phẩm</span>{canCreate && !editing && <button className="button button--primary" type="button" onClick={() => { setEditing(null); setValues({ ...initialProduct, categoryId: data.categories[0]?.id || '' }) }}><Plus size={16} /> Tạo sản phẩm</button>}</div>
+        {canCreate && (!editing || editing) && (editing || values.categoryId) && <form className="workspace-panel commerce-editor" onSubmit={submitProduct}>
+          <h2>{editing ? 'Chỉnh sửa sản phẩm' : 'Sản phẩm mới'}</h2>
+          <div className="commerce-form-grid">
+            <AuthField id="product-name" label="Tên sản phẩm" value={values.name} onChange={(event) => setValues((old) => ({ ...old, name: event.target.value, slug: editing ? old.slug : slugFromName(event.target.value) }))} required maxLength={180} />
+            <AuthField id="product-slug" label="Slug" value={values.slug} onChange={(event) => setValues((old) => ({ ...old, slug: event.target.value }))} required pattern="[a-z0-9]+(-[a-z0-9]+)*" />
+            <label className="field"><span className="field__label">Danh mục</span><select value={values.categoryId} onChange={(event) => setValues((old) => ({ ...old, categoryId: event.target.value }))} required><option value="">Chọn danh mục</option>{data.categories.filter((category) => category.is_active).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+            <AuthField id="product-price" label="Giá bán (₫)" type="number" min="1" step="1000" value={values.price} onChange={(event) => setValues((old) => ({ ...old, price: event.target.value }))} required disabled={editing && !canChangePrice} />
+            <AuthField id="product-compare-price" label="Giá niêm yết (₫)" type="number" min={values.price || '1'} step="1000" value={values.compareAtPrice} onChange={(event) => setValues((old) => ({ ...old, compareAtPrice: event.target.value }))} disabled={editing && !canChangePrice} />
+            <label className="field"><span className="field__label">Trạng thái</span><select value={values.status} onChange={(event) => setValues((old) => ({ ...old, status: event.target.value }))}><option value="DRAFT">Bản nháp</option><option value="PUBLISHED">Đang đăng</option>{auth.hasPermission(PERMISSION.productArchive) && <option value="ARCHIVED">Đã lưu trữ</option>}</select></label>
+            <label className="field commerce-form-wide"><span className="field__label">Mô tả</span><textarea rows={3} maxLength={5000} value={values.description} onChange={(event) => setValues((old) => ({ ...old, description: event.target.value }))} /></label>
+          </div>
+          <Status value={status} />
+          <div className="commerce-form-actions"><button className="button button--primary" type="submit" disabled={saving || !data.categories.length}><Save size={16} /> Lưu sản phẩm</button><button className="button button--outline" type="button" onClick={resetForm}>Đóng</button></div>
+        </form>}
+        {editing && <form className="workspace-panel commerce-editor commerce-variant-form" onSubmit={submitVariant}><h2>Thêm SKU / biến thể</h2><p className="workspace-form__hint">Thuộc tính theo dạng `size: M, color: xanh`. SKU mới có tồn ban đầu 0.</p><div className="commerce-form-grid"><AuthField id="variant-sku" label="SKU" value={variantValues.sku} onChange={(event) => setVariantValues((old) => ({ ...old, sku: event.target.value }))} required maxLength={80} /><AuthField id="variant-attributes" label="Thuộc tính" value={variantValues.attributes} onChange={(event) => setVariantValues((old) => ({ ...old, attributes: event.target.value }))} required /><AuthField id="variant-price" label="Giá riêng (tùy chọn)" type="number" min="1" step="1000" value={variantValues.priceOverride} onChange={(event) => setVariantValues((old) => ({ ...old, priceOverride: event.target.value }))} disabled={!canChangePrice} /></div><button className="button button--outline" type="submit" disabled={saving}><Plus size={15} /> Thêm SKU</button></form>}
+        {data.products.length ? <div className="commerce-record-list">{data.products.map((product) => <article className="commerce-record" key={product.id}><div className="commerce-record__main"><strong>{product.name}</strong><span>{product.category?.name || 'Chưa phân loại'} · {product.slug}</span><span>{formatPrice(Number(product.price))} · {product.status === 'PUBLISHED' ? 'Đang đăng' : product.status === 'ARCHIVED' ? 'Đã lưu trữ' : 'Bản nháp'}</span><small>{product.variants.length} SKU · {product.description || 'Chưa có mô tả'}</small></div>{canUpdate && <button className="button button--outline" type="button" onClick={() => startEdit(product)}>Chỉnh sửa</button>}</article>)}</div> : <div className="workspace-panel commerce-empty"><PackageCheck size={23} /><p>Chưa có sản phẩm. Tạo sản phẩm và SKU để bắt đầu.</p></div>}
+      </>}
+    </section>
+  )
+}
+
+export function CategoriesManager() {
+  const auth = useAuth()
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [editing, setEditing] = useState(null)
+  const [values, setValues] = useState({ name: '', slug: '', description: '', isActive: true })
+  const [status, setStatus] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const refresh = async () => {
+    setLoading(true)
+    try { setItems(await listCategories(auth.storeId)); setFailed(false) }
+    catch { setFailed(true) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { if (auth.storeId) void refresh(); else setLoading(false) }, [auth.storeId])
+  const edit = (item) => { setEditing(item.id); setValues({ name: item.name, slug: item.slug, description: item.description, isActive: item.is_active }); setStatus(null) }
+  const submit = async (event) => {
+    event.preventDefault(); setSaving(true); setStatus(null)
+    try {
+      await saveCategory(auth.storeId, values, editing)
+      setStatus({ type: 'success', message: 'Đã lưu danh mục.' }); setEditing(null); setValues({ name: '', slug: '', description: '', isActive: true }); await refresh()
+    } catch { setStatus({ type: 'error', message: 'Không thể lưu danh mục. Kiểm tra slug duy nhất trong cửa hàng.' }) }
+    finally { setSaving(false) }
+  }
+  return <section className="workspace-page"><span className="workspace-kicker">Catalog cửa hàng</span><h1>Danh mục</h1><p className="workspace-lead">Danh mục được quản lý trong phạm vi cửa hàng hiện tại.</p>{loading ? <Loading /> : failed ? <DataError onRetry={refresh} /> : <>
+    <form className="workspace-panel commerce-editor" onSubmit={submit}><h2>{editing ? 'Chỉnh sửa danh mục' : 'Tạo danh mục'}</h2><div className="commerce-form-grid"><AuthField id="category-name" label="Tên danh mục" value={values.name} onChange={(event) => setValues((old) => ({ ...old, name: event.target.value, slug: editing ? old.slug : slugFromName(event.target.value) }))} required maxLength={120} /><AuthField id="category-slug" label="Slug" value={values.slug} onChange={(event) => setValues((old) => ({ ...old, slug: event.target.value }))} required pattern="[a-z0-9]+(-[a-z0-9]+)*" /><label className="field commerce-form-wide"><span className="field__label">Mô tả</span><textarea value={values.description} onChange={(event) => setValues((old) => ({ ...old, description: event.target.value }))} maxLength={1000} rows={2} /></label><label className="commerce-checkbox"><input type="checkbox" checked={values.isActive} onChange={(event) => setValues((old) => ({ ...old, isActive: event.target.checked }))} /> Hiển thị danh mục</label></div><Status value={status} /><div className="commerce-form-actions"><button className="button button--primary" disabled={saving}><Save size={16} /> Lưu danh mục</button>{editing && <button type="button" className="button button--outline" onClick={() => { setEditing(null); setValues({ name: '', slug: '', description: '', isActive: true }) }}>Hủy</button>}</div></form>
+    <div className="commerce-record-list">{items.map((item) => <article className="commerce-record" key={item.id}><div className="commerce-record__main"><strong>{item.name}</strong><span>/{item.slug} · {item.is_active ? 'Đang hiển thị' : 'Đã ẩn'}</span><small>{item.description || 'Chưa có mô tả'}</small></div><button className="button button--outline" type="button" onClick={() => edit(item)}>Chỉnh sửa</button></article>)}{!items.length && <p className="workspace-notice">Chưa có danh mục.</p>}</div>
+  </>}</section>
+}
+
+export function InventoryManager() {
+  const auth = useAuth()
+  const [data, setData] = useState({ stocks: [], movements: [] })
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [selected, setSelected] = useState('')
+  const [delta, setDelta] = useState('1')
+  const [reason, setReason] = useState('RESTOCK')
+  const [status, setStatus] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const canUpdate = auth.hasPermission(PERMISSION.inventoryUpdate)
+  const refresh = async () => {
+    setLoading(true)
+    try { setData(await listInventory(auth.storeId)); setFailed(false) }
+    catch { setFailed(true) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { if (auth.storeId) void refresh(); else setLoading(false) }, [auth.storeId])
+  const submit = async (event) => {
+    event.preventDefault()
+    const amount = Number(delta)
+    if (!selected || !Number.isInteger(amount) || amount === 0) { setStatus({ type: 'error', message: 'Nhập SKU và số lượng nguyên khác 0.' }); return }
+    setSaving(true); setStatus(null)
+    try { const quantity = await adjustInventory(selected, amount, reason); setStatus({ type: 'success', message: `Đã cập nhật tồn kho: ${quantity} sản phẩm.` }); await refresh() }
+    catch { setStatus({ type: 'error', message: 'Không thể cập nhật. Máy chủ từ chối hoặc tồn kho sẽ âm.' }) }
+    finally { setSaving(false) }
+  }
+  return <section className="workspace-page"><span className="workspace-kicker">Vận hành cửa hàng</span><h1>Tồn kho</h1><p className="workspace-lead">Điều chỉnh kho theo SKU. RPC khóa bản ghi và từ chối tồn kho âm; mỗi thay đổi ghi movement và audit log.</p>{loading ? <Loading /> : failed ? <DataError onRetry={refresh} /> : <>
+    {canUpdate && <form className="workspace-panel commerce-editor" onSubmit={submit}><h2><Warehouse size={18} /> Điều chỉnh tồn kho</h2><div className="commerce-form-grid"><label className="field"><span className="field__label">SKU</span><select value={selected} onChange={(event) => setSelected(event.target.value)} required><option value="">Chọn SKU</option>{data.stocks.map((item) => <option key={item.variant_id} value={item.variant_id}>{item.sku} · {item.productName} · Còn {item.quantity}</option>)}</select></label><AuthField id="inventory-delta" label="Số lượng thay đổi (+/-)" type="number" step="1" value={delta} onChange={(event) => setDelta(event.target.value)} required /><label className="field"><span className="field__label">Lý do</span><select value={reason} onChange={(event) => setReason(event.target.value)}><option value="RESTOCK">Nhập kho</option><option value="CORRECTION">Điều chỉnh</option><option value="RETURN">Hàng trả lại</option></select></label></div><Status value={status} /><button className="button button--primary" disabled={saving}><Save size={16} /> Cập nhật kho</button></form>}
+    <section className="workspace-section"><h2>Tồn hiện tại</h2>{data.stocks.length ? <div className="commerce-table-wrap"><table className="commerce-table"><thead><tr><th>Sản phẩm</th><th>SKU</th><th>Tồn</th><th>Cập nhật</th></tr></thead><tbody>{data.stocks.map((item) => <tr key={item.variant_id}><td>{item.productName}</td><td>{item.sku}</td><td><strong>{item.quantity}</strong></td><td>{new Date(item.updated_at).toLocaleString('vi-VN')}</td></tr>)}</tbody></table></div> : <p className="workspace-notice">Chưa có SKU để theo dõi tồn kho.</p>}</section>
+    <section className="workspace-section"><h2>Lịch sử gần đây</h2>{data.movements.length ? <div className="commerce-table-wrap"><table className="commerce-table"><thead><tr><th>Thời gian</th><th>SKU</th><th>Thay đổi</th><th>Lý do</th><th>Người thực hiện</th></tr></thead><tbody>{data.movements.map((item) => <tr key={item.id}><td>{new Date(item.created_at).toLocaleString('vi-VN')}</td><td>{item.sku}</td><td>{item.delta > 0 ? '+' : ''}{item.delta}</td><td>{item.reason}</td><td>{item.actor_id?.slice(0, 8) || 'Hệ thống'}</td></tr>)}</tbody></table></div> : <p className="workspace-notice">Chưa có lịch sử điều chỉnh.</p>}</section>
+  </>}</section>
+}
+
+const NEXT_ORDER_STATUS = { PENDING: ['CONFIRMED', 'CANCELLED'], CONFIRMED: ['PROCESSING', 'CANCELLED'], PROCESSING: ['SHIPPED', 'CANCELLED'], SHIPPED: ['DELIVERED'] }
+const STATUS_LABEL = { PENDING: 'Chờ xác nhận', CONFIRMED: 'Đã xác nhận', PROCESSING: 'Đang xử lý', SHIPPED: 'Đang giao', DELIVERED: 'Đã giao', CANCELLED: 'Đã hủy', REFUNDED: 'Đã hoàn tiền' }
+
+export function OrdersPage({ customerView = false }) {
+  const auth = useAuth()
+  const [orders, setOrders] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [busyId, setBusyId] = useState('')
+  const [status, setStatus] = useState(null)
+  const refresh = async () => {
+    setLoading(true)
+    try { setOrders(await listOrders(customerView ? auth.user?.id : null)); setFailed(false) }
+    catch { setFailed(true) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { if (auth.status === 'authenticated') void refresh(); else setLoading(false) }, [auth.status, auth.user?.id, customerView])
+  const updateStatus = async (order, nextStatus) => {
+    setBusyId(order.id); setStatus(null)
+    try { await setOrderStatus(order.id, nextStatus); setStatus({ type: 'success', message: `Đơn hàng đã chuyển sang: ${STATUS_LABEL[nextStatus]}.` }); await refresh() }
+    catch { setStatus({ type: 'error', message: 'Không thể đổi trạng thái đơn hàng. Máy chủ kiểm tra quyền và luồng chuyển trạng thái.' }) }
+    finally { setBusyId('') }
+  }
+  return <section className="workspace-page"><span className="workspace-kicker">{customerView ? 'Tài khoản' : 'Vận hành cửa hàng'}</span><h1>{customerView ? 'Đơn hàng của tôi' : 'Đơn hàng'}</h1><p className="workspace-lead">{customerView ? 'Chỉ hiển thị đơn hàng thuộc tài khoản này.' : 'Các đơn hàng trong phạm vi cửa hàng được lọc bằng RLS.'}</p><Status value={status} />{loading ? <Loading /> : failed ? <DataError onRetry={refresh} /> : orders.length ? <div className="commerce-record-list">{orders.map((order) => <article className="commerce-order" key={order.id}><header><div><strong>Đơn #{order.id.slice(0, 8)}</strong><span>{new Date(order.created_at).toLocaleString('vi-VN')} · {STATUS_LABEL[order.status] || order.status}</span></div><strong>{formatPrice(Number(order.total))}</strong></header><div className="commerce-order__items">{order.items.map((item) => <div className="commerce-order-item" key={item.id}><p><span>{item.product_name} · {item.sku} × {item.quantity}</span><strong>{formatPrice(Number(item.unit_price) * item.quantity)}</strong></p>{customerView && order.status === 'DELIVERED' && (item.alreadyReviewed ? <span className="commerce-review-done">Bạn đã gửi đánh giá sản phẩm này.</span> : <ReviewForm item={item} userId={auth.user.id} onSaved={refresh} />)}</div>)}</div><p className="commerce-order__shipping">Giao tới: {order.shipping_address?.recipient_name}, {order.shipping_address?.phone} · {order.shipping_address?.address_line}, {order.shipping_address?.ward}, {order.shipping_address?.district}, {order.shipping_address?.province}</p>{!customerView && <div className="commerce-order__actions"><span>Khách hàng: {order.customer_id.slice(0, 8)} · COD / {order.payment_status}</span><select aria-label="Trạng thái mới" value="" disabled={busyId === order.id || !(NEXT_ORDER_STATUS[order.status] || []).length} onChange={(event) => event.target.value && void updateStatus(order, event.target.value)}><option value="">Cập nhật trạng thái</option>{(NEXT_ORDER_STATUS[order.status] || []).map((next) => <option value={next} key={next}>{STATUS_LABEL[next]}</option>)}</select>{busyId === order.id && <LoaderCircle size={16} className="spin" />}</div>}</article>)}</div> : <div className="workspace-panel commerce-empty"><PackageCheck size={24} /><p>{customerView ? 'Bạn chưa có đơn hàng.' : 'Chưa có đơn hàng trong cửa hàng.'}</p></div>}</section>
+}
+
+function ReviewForm({ item, userId, onSaved }) {
+  const [rating, setRating] = useState('5')
+  const [content, setContent] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [status, setStatus] = useState(null)
+  const submit = async (event) => {
+    event.preventDefault()
+    setSaving(true); setStatus(null)
+    try { await createProductReview(userId, item, rating, content); setStatus({ type: 'success', message: 'Đã gửi đánh giá để cửa hàng duyệt.' }); await onSaved() }
+    catch { setStatus({ type: 'error', message: 'Không gửi được đánh giá. Mỗi khách hàng chỉ đánh giá sản phẩm một lần.' }) }
+    finally { setSaving(false) }
+  }
+  return <details className="commerce-review"><summary><Star size={14} aria-hidden="true" /> Viết đánh giá</summary><form onSubmit={submit}><label className="field"><span className="field__label">Số sao</span><select value={rating} onChange={(event) => setRating(event.target.value)}>{[5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value} sao</option>)}</select></label><label className="field"><span className="field__label">Nhận xét (tùy chọn)</span><textarea rows={2} maxLength={2000} value={content} onChange={(event) => setContent(event.target.value)} /></label><Status value={status} /><button className="button button--outline" disabled={saving}>{saving ? 'Đang gửi...' : 'Gửi đánh giá'}</button></form></details>
+}
+
+const emptyAddress = { recipientName: '', phone: '', addressLine: '', ward: '', district: '', province: '', isDefault: false }
+
+export function AddressBookPage() {
+  const auth = useAuth()
+  const [addresses, setAddresses] = useState([])
+  const [values, setValues] = useState(emptyAddress)
+  const [editing, setEditing] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [status, setStatus] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const refresh = async () => {
+    setLoading(true)
+    try { setAddresses(await listAddresses(auth.user.id)); setFailed(false) }
+    catch { setFailed(true) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { if (auth.user?.id) void refresh(); else setLoading(false) }, [auth.user?.id])
+  const submit = async (event) => {
+    event.preventDefault()
+    if (!isValidPhone(values.phone)) { setStatus({ type: 'error', message: 'Nhập số điện thoại hợp lệ tại Việt Nam.' }); return }
+    setSaving(true); setStatus(null)
+    try { await saveAddress(auth.user.id, values, editing); setStatus({ type: 'success', message: 'Đã lưu địa chỉ.' }); setValues(emptyAddress); setEditing(null); await refresh() }
+    catch { setStatus({ type: 'error', message: 'Không thể lưu địa chỉ. Kiểm tra thông tin và thử lại.' }) }
+    finally { setSaving(false) }
+  }
+  const edit = (address) => { setEditing(address.id); setValues({ recipientName: address.recipient_name, phone: address.phone, addressLine: address.address_line, ward: address.ward, district: address.district, province: address.province, isDefault: address.is_default }); setStatus(null) }
+  const makeDefault = async (id) => { setStatus(null); try { await setDefaultAddress(id); await refresh(); setStatus({ type: 'success', message: 'Đã đặt địa chỉ mặc định.' }) } catch { setStatus({ type: 'error', message: 'Không thể đặt địa chỉ mặc định.' }) } }
+  const deleteAddress = async (address) => {
+    if (!window.confirm(`Xóa địa chỉ giao hàng của ${address.recipient_name}?`)) return
+    setStatus(null); try { await removeAddress(auth.user.id, address.id); await refresh(); setStatus({ type: 'success', message: 'Đã xóa địa chỉ.' }) } catch { setStatus({ type: 'error', message: 'Không thể xóa địa chỉ.' }) }
+  }
+  return <section className="workspace-page"><span className="workspace-kicker">Tài khoản</span><h1>Địa chỉ giao hàng</h1><p className="workspace-lead">Địa chỉ chỉ tài khoản này được phép xem và chỉnh sửa.</p><form className="workspace-panel commerce-editor" onSubmit={submit}><h2>{editing ? 'Cập nhật địa chỉ' : 'Thêm địa chỉ'}</h2><div className="commerce-form-grid"><AuthField id="address-recipient" label="Người nhận" value={values.recipientName} onChange={(event) => setValues((old) => ({ ...old, recipientName: event.target.value }))} autoComplete="name" required maxLength={120} /><AuthField id="address-phone" label="Số điện thoại" type="tel" value={values.phone} onChange={(event) => setValues((old) => ({ ...old, phone: event.target.value }))} autoComplete="tel" required /><AuthField id="address-line" label="Địa chỉ cụ thể" value={values.addressLine} onChange={(event) => setValues((old) => ({ ...old, addressLine: event.target.value }))} autoComplete="street-address" required maxLength={300} /><AuthField id="address-ward" label="Phường / xã" value={values.ward} onChange={(event) => setValues((old) => ({ ...old, ward: event.target.value }))} /><AuthField id="address-district" label="Quận / huyện" value={values.district} onChange={(event) => setValues((old) => ({ ...old, district: event.target.value }))} /><AuthField id="address-province" label="Tỉnh / thành phố" value={values.province} onChange={(event) => setValues((old) => ({ ...old, province: event.target.value }))} required maxLength={120} /><label className="commerce-checkbox"><input type="checkbox" checked={values.isDefault} onChange={(event) => setValues((old) => ({ ...old, isDefault: event.target.checked }))} /> Đặt làm địa chỉ mặc định</label></div><Status value={status} /><div className="commerce-form-actions"><button className="button button--primary" disabled={saving}><Save size={16} /> Lưu địa chỉ</button>{editing && <button className="button button--outline" type="button" onClick={() => { setEditing(null); setValues(emptyAddress) }}>Hủy</button>}</div></form>{loading ? <Loading /> : failed ? <DataError onRetry={refresh} /> : <div className="commerce-record-list">{addresses.map((address) => <article className="commerce-record" key={address.id}><div className="commerce-record__main"><strong>{address.recipient_name} {address.is_default && <span className="commerce-pill">Mặc định</span>}</strong><span>{address.phone} · {address.address_line}, {address.ward}, {address.district}, {address.province}</span></div><div className="commerce-form-actions"><button className="button button--outline" type="button" onClick={() => edit(address)}>Sửa</button>{!address.is_default && <button className="button button--outline" type="button" onClick={() => void makeDefault(address.id)}>Đặt mặc định</button>}<button className="commerce-icon-button" type="button" aria-label="Xóa địa chỉ" onClick={() => void deleteAddress(address)}><Trash2 size={16} /></button></div></article>)}{!addresses.length && <p className="workspace-notice">Chưa lưu địa chỉ giao hàng.</p>}</div>}</section>
+}
+
+export function CheckoutPage() {
+  const auth = useAuth()
+  const navigate = useNavigate()
+  const [cart, setCart] = useState(null)
+  const [addresses, setAddresses] = useState([])
+  const [addressId, setAddressId] = useState('')
+  const [note, setNote] = useState('')
+  const [promotionCode, setPromotionCode] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [status, setStatus] = useState(null)
+  const amount = useMemo(() => (cart?.items || []).reduce((sum, item) => sum + item.price * item.quantity, 0), [cart])
+  const refresh = async () => {
+    setLoading(true)
+    try {
+      const active = await findActiveCartForCustomer(auth.user.id)
+      const [loadedCart, loadedAddresses] = await Promise.all([
+        active ? loadCart(active.store_id, auth.user.id) : Promise.resolve({ cartId: null, items: [] }),
+        listAddresses(auth.user.id),
+      ])
+      setCart(loadedCart); setAddresses(loadedAddresses)
+      setAddressId(loadedAddresses.find((row) => row.is_default)?.id || loadedAddresses[0]?.id || '')
+      setFailed(false)
+    } catch { setFailed(true) }
+    finally { setLoading(false) }
+  }
+  useEffect(() => { if (auth.user?.id) void refresh(); else setLoading(false) }, [auth.user?.id])
+  const submit = async (event) => {
+    event.preventDefault()
+    if (!cart?.cartId || !addressId) return
+    setSaving(true); setStatus(null)
+    try {
+      const orderId = await checkoutCart(cart.cartId, addressId, note, promotionCode)
+      navigate('/account/orders', { replace: true, state: { orderPlaced: orderId } })
+    } catch { setStatus({ type: 'error', message: 'Không thể tạo đơn. Kiểm tra tồn kho, địa chỉ, giỏ hàng và mã khuyến mãi.' }) }
+    finally { setSaving(false) }
+  }
+  return <section className="workspace-page workspace-page--narrow"><span className="workspace-kicker">Thanh toán</span><h1>Xác nhận đơn hàng</h1><p className="workspace-lead">Máy chủ tính lại giá và khóa tồn kho khi tạo đơn. Hiện đơn hàng dùng phương thức COD.</p>{loading ? <Loading /> : failed ? <DataError onRetry={refresh} /> : !cart?.items.length ? <div className="workspace-panel commerce-empty"><PackageCheck /><p>Giỏ hàng hiện không có sản phẩm.</p><button className="button button--outline" onClick={() => navigate('/')}>Tiếp tục mua sắm <ArrowRight size={15} /></button></div> : <form className="workspace-panel commerce-editor" onSubmit={submit}><h2>Sản phẩm trong đơn</h2>{cart.items.map((item) => <div className="checkout-line" key={item.id}><span>{item.name} · {item.sku} × {item.quantity}</span><strong>{formatPrice(item.price * item.quantity)}</strong></div>)}<div className="checkout-line checkout-line--total"><strong>Tổng tạm tính</strong><strong>{formatPrice(amount)}</strong></div><label className="field"><span className="field__label">Địa chỉ giao hàng</span><select value={addressId} onChange={(event) => setAddressId(event.target.value)} required><option value="">Chọn địa chỉ</option>{addresses.map((address) => <option value={address.id} key={address.id}>{address.recipient_name} · {address.phone} · {address.address_line}, {address.province}</option>)}</select></label>{!addresses.length && <p className="workspace-form__hint">Bạn cần thêm địa chỉ trước khi đặt hàng.</p>}<label className="field"><span className="field__label">Mã khuyến mãi (tùy chọn)</span><input autoCapitalize="characters" maxLength={40} value={promotionCode} onChange={(event) => setPromotionCode(event.target.value.toUpperCase())} placeholder="Nhập mã của cửa hàng" /></label><p className="workspace-form__hint">Mã được xác minh và tính giảm giá tại database khi đặt đơn.</p><label className="field"><span className="field__label">Ghi chú đơn hàng (tùy chọn)</span><textarea rows={3} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} /></label><Status value={status} /><button className="button button--primary" type="submit" disabled={saving || !addresses.length}>{saving ? <LoaderCircle size={16} className="spin" /> : <PackageCheck size={16} />} Đặt hàng · COD</button></form>}</section>
+}

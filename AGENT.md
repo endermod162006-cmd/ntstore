@@ -1,106 +1,135 @@
-# AGENT.md — Bối cảnh và quy tắc dự án
+# AGENT.md — Bối cảnh và quy tắc xây dựng T-clothes
 
-Đọc tệp này trước khi đề xuất hoặc sửa mã. Tài liệu mô tả mục tiêu và kiến trúc đã định hướng; nó không chứng minh rằng các chức năng hay công nghệ đã được triển khai.
+Đọc `README.md`, `PROJECT_STRUCTURE.md` và tài liệu liên quan trước khi sửa repository. Nội dung bên dưới phân biệt rõ mã nguồn hiện có với module đang ở trạng thái kế hoạch.
 
-## 1. Tóm tắt nhanh
+## 1. Tổng quan nhanh
 
-Đây là đồ án website thương mại điện tử theo mô hình monorepo. Sản phẩm dự kiến có quản lý sản phẩm, tồn kho, đơn hàng, tài khoản, phân quyền và nhắn tin giữa khách hàng với cửa hàng. Storefront trang chủ hiện đã được khởi tạo trong `frontend/`; backend, database và các dịch vụ bán hàng chưa được triển khai.
+T-clothes là một đồ án thương mại điện tử thời trang cho cả gia đình. Repository dùng **một frontend React/Vite** cho storefront, tài khoản và khu vực quản trị. Mục tiêu nghiệp vụ gồm catalog, cart, checkout, đơn hàng, tồn kho, phân quyền, nhân viên và chat.
 
-Frontend trang chủ đã chọn React + Vite, CSS thuần và Lucide icons; bảng màu dùng token trong `frontend/src/styles/tokens.css`, quy chuẩn đầy đủ tại `frontend/COLOR_SYSTEM.md`. Backend/DB vẫn chưa chốt; Node.js + Express hoặc Vercel Functions, Supabase PostgreSQL/Auth/Realtime/Storage và Vercel là các phương án đang cân nhắc. Không tự trình bày phần chưa triển khai như đã được cài hoặc xác nhận. Trước khi thêm framework hay phụ thuộc lớn ngoài storefront hiện có, kiểm tra cấu hình và quyết định trong repository; nếu chưa có, ghi lựa chọn vào tài liệu phù hợp hoặc hỏi người dùng khi quyết định ảnh hưởng đáng kể đến kiến trúc.
+### Đã có trong mã nguồn
 
-## 2. Cấu trúc và ranh giới trách nhiệm
+- Storefront React + Vite, CSS Variables, Lucide React; catalog dùng Supabase khi cấu hình và chỉ dùng mẫu trong development chưa cấu hình.
+- React Router với AuthProvider, luồng email/mật khẩu, Google OAuth, khôi phục/reset password, callback và session.
+- Supabase Auth + PostgreSQL RBAC/RLS migration tại `supabase/migrations/`.
+- Commerce schema/RLS cho catalog, cart, địa chỉ, order, inventory, favorites, reviews và chat; RPC cho checkout, tồn kho, chuyển trạng thái đơn và thao tác hội thoại.
+- Storefront service đọc catalog, Customer favorites và Guest/Customer cart; checkout tạo đơn COD khi Supabase sẵn sàng.
+- UI nghiệp vụ cho quản lý sản phẩm/SKU, danh mục, tồn kho, đơn hàng, banner/promotion, nhân viên, báo cáo doanh thu, cài đặt liên hệ, nhật ký, địa chỉ, favorites/reviews và chat text đã được nối với service/database; storefront dùng banner hoạt động và checkout xác minh mã giảm giá ở database.
+- `PermissionGate`, `ProtectedRoute`, AccountLayout, ManagementLayout và route kiểm tra permission.
+- Function mời Staff có xác minh JWT, permission và store scope; function khởi tạo Owner có secret riêng và database guard.
+- Customer tự cập nhật họ tên/số điện thoại qua policy giới hạn cột; form mời Staff chỉ dành cho Owner.
 
-- `frontend/`: website, routing, layout, component và hiển thị theo quyền.
-- `backend/`: API, xác thực, kiểm tra quyền và nghiệp vụ sản phẩm, tồn kho, đơn hàng, chat.
-- `database/`: schema, migration, dữ liệu mẫu và chính sách Row Level Security (RLS).
-- `docs/`: yêu cầu, Use Case, ERD, đặc tả API và kiến trúc.
-- `tests/`: kiểm thử tích hợp, quyền truy cập và luồng toàn hệ thống.
-- `scripts/`: tác vụ phát triển, dữ liệu và triển khai có thể lặp lại.
-- `.github/`: quy trình CI/CD.
-- `README.md`: giới thiệu, trạng thái hiện tại và hướng dẫn dành cho người bắt đầu.
-- `.env.example`: tên biến và giá trị minh họa; tuyệt đối không chứa khóa thật.
-- `vercel.json`: tệp giữ chỗ hợp lệ (`{}`); chỉ thêm cấu hình triển khai thực khi đã xác định cấu trúc và Root Directory của Vercel.
+### Chưa hoàn thiện hoặc chưa có dịch vụ live
 
-Giữ thư mục rỗng bằng `.gitkeep` cho tới khi có nội dung thật. Không tạo cây thư mục con, service, module hay tệp cấu hình framework theo suy đoán. Nếu Supabase CLI được chọn, dùng cấu trúc migration/config mà CLI yêu cầu; tránh duy trì hai nơi chứa migration.
+- Chưa cấu hình Supabase project, SMTP, Google OAuth, Edge Function secrets, Storage bucket hoặc Vercel deployment; migration chưa được chạy trên Supabase thật.
+- Review submission có UI khi đơn đã giao; moderation UI chưa có. Upload ảnh/tệp, payments và notifications chưa hoàn thiện. Báo cáo mới tổng hợp doanh thu gộp; chưa có cost price để tính lợi nhuận.
+- Chat text/realtime và các trang commerce chưa được kiểm thử tích hợp hai phiên trên Supabase live; không khẳng định hoạt động production trước khi chạy checklist.
+- Dashboard hiện hiển thị role/permission/store context, chưa phải dashboard số liệu bán hàng.
 
-## 3. Kiến trúc giao diện và quyền
+Không nói một chức năng “đang hoạt động” chỉ vì đã có route, permission code, mock data hoặc schema dự kiến. Báo cụ thể điều đã chạy và chưa chạy.
 
-Dùng **một frontend chung**, không nhân bản thành bốn frontend theo vai trò. Tổ chức hai khu vực giao diện dự kiến:
+## 2. Cây thư mục thực tế
 
-- **Shop Layout**: khách chưa đăng nhập (Guest) và khách hàng (Customer).
-- **Management Layout**: nhân viên (Staff) và chủ cửa hàng (Owner).
+- `frontend/src/App.jsx`: route public, account và management.
+- `frontend/src/auth/`: AuthProvider, permission constants/helpers, gates và protected route.
+- `frontend/src/components/`: AuthPage, AuthField, BrandMark.
+- `frontend/src/data/`: sản phẩm minh họa; không coi là dữ liệu production.
+- `frontend/src/layouts/`: AccountLayout, ManagementLayout.
+- `frontend/src/pages/WorkspacePages.jsx`: dashboard, hồ sơ, lời mời Staff và router dispatch module.
+- `frontend/src/pages/CommercePages.jsx`, `ChatPage.jsx`: UI commerce/account và hội thoại text.
+- `frontend/src/services/`: Supabase client, auth, catalog, favorites, cart, commerce, chat và management service.
+- `frontend/src/styles/tokens.css`: token dùng chung; `COLOR_SYSTEM.md` là quy chuẩn màu.
+- `frontend/tests/`: unit test permission, redirect và validate.
+- `supabase/migrations/`: nguồn migration đang dùng; không nhân bản migration sang `database/`.
+- `supabase/migrations/20261207000200_commerce_schema_and_rls.sql`: schema/RLS commerce và RPC; cần kiểm thử bằng Supabase/PostgreSQL trước khi dùng production.
+- `supabase/migrations/20261207000300_store_operations.sql`: Staff lifecycle, settings, banner/promotion và revenue RPC; cần kiểm thử trên PostgreSQL/Supabase trước production.
+- `supabase/functions/`: endpoint Edge Function cần quyền server.
+- `docs/architecture/`, `docs/deployment/`: kiến trúc RBAC và hướng dẫn Supabase/Vercel.
+- `PROJECT_STRUCTURE.md`: cây chi tiết và trạng thái module.
 
-Tái sử dụng component và logic dùng chung khi hợp lý. Dùng Protected Route, Conditional Rendering hoặc Permission Gate để điều chỉnh trải nghiệm, nhưng coi đây chỉ là kiểm soát giao diện.
+Chỉ tạo thư mục/module khi có mã nguồn hoặc nhu cầu cụ thể; tránh `.gitkeep`/placeholder thừa.
 
-Ma trận quyền khởi điểm:
+## 3. Quy tắc kiến trúc
 
-| Nghiệp vụ | Guest | Customer | Staff | Owner |
-|---|---:|---:|---:|---:|
+1. Dùng chung một frontend và shared components; không tạo bốn ứng dụng theo Guest/Customer/Staff/Owner.
+2. Tách trình bày, nghiệp vụ server và dữ liệu/policy. Màn hình không thay thế API/RLS.
+3. React Router là nguồn route; không tự quản lý `pushState` song song với router.
+4. Giữ stack React/Vite, React Router, Supabase Auth/PostgreSQL và CSS token đã có. Chỉ thêm thư viện khi yêu cầu cần và cập nhật README.
+5. `supabase/migrations/` là nguồn schema duy nhất hiện tại. Mỗi thay đổi schema được ghi migration theo thứ tự và review trước khi áp dụng.
+6. Giữ lại thay đổi có sẵn của người dùng. Trước khi chỉnh sửa, kiểm tra `git status` và diff; không xóa/ghi đè logo, asset hay thay đổi UI chưa commit ngoài phạm vi yêu cầu.
+
+## 4. Quy tắc role và permission
+
+Các role:
+
+- `CUSTOMER`: đăng ký công khai, chỉ dùng các quyền mua sắm/tài khoản được seed rõ.
+- `STAFF`: được Owner mời; quyền thao tác tồn kho, đơn hàng, chat được phân công.
+- `OWNER`: quyền quản lý cửa hàng được khai báo riêng.
+- Guest là trạng thái chưa đăng nhập, không lưu vào bảng role.
+
+Quy tắc bắt buộc:
+
+1. Permission code khai báo tập trung ở `frontend/src/auth/permissions.js` và mapping có thẩm quyền trong migration/RPC. Không rải string quyền tùy ý.
+2. Frontend chỉ dùng permissions nhận từ `get_my_access_context()` để dựng menu và guard. Không coi localStorage, metadata hoặc state client là nguồn cấp quyền.
+3. Mỗi route/chức năng được bảo vệ bằng permission cụ thể; mặc định từ chối khi thiếu permission.
+4. Mọi thao tác đặc quyền xác minh JWT, role, permission và `store_id` ở server/database. Không tin `userId`, `role`, `storeId`, giá hoặc số lượng do client gửi.
+5. RLS áp dụng cho dữ liệu sở hữu bởi user/store. Không dùng service-role key trong trình duyệt; Edge Function chỉ nhận secret qua server environment.
+6. Đăng ký public chỉ cấp `CUSTOMER` từ trigger database. Không thêm role selector. Không mở API public tự nâng thành Staff/Owner.
+7. Staff được mời qua `staff-invitations`; Owner đầu tiên qua `bootstrap-owner`. Không sửa role qua form/browser Data API.
+8. Không để Owner mặc nhiên kế thừa quyền Customer; mapping mỗi role được seed tường minh.
+9. Field cần giới hạn phải bảo vệ ở DB bằng column grant, RLS hoặc function trigger/RPC; chỉ ẩn input không đủ.
+10. Log audit không ghi mật khẩu, bearer token, OAuth secret, service key hoặc bootstrap secret.
+
+## 5. Ma trận chức năng đích
+
+| Chức năng | Guest | Customer | Staff | Owner |
+|---|:---:|:---:|:---:|:---:|
 | Xem/tìm sản phẩm | Có | Có | Có | Có |
-| Thêm giỏ hàng | Có | Có | Không | Không |
-| Đặt hàng, nhắn cửa hàng | Không | Có | Không | Không |
-| Trả lời khách, ghim hội thoại | Không | Không | Có | Có |
-| Cập nhật tồn kho, xử lý đơn | Không | Không | Có | Có |
-| Thêm/xóa sản phẩm, đổi giá | Không | Không | Không | Có |
-| Quản lý nhân viên/quyền, xem báo cáo doanh thu | Không | Không | Không | Có |
+| Cart | Có | Có | Không | Không |
+| Đặt hàng/checkout/favorites/review/chat gửi | Không | Có | Không | Không |
+| Xem tồn kho/xử lý đơn | Không | Không | Có | Có |
+| Trả lời/ghim chat, internal note | Không | Không | Có | Có |
+| Chat theo phân công | Không | Không | Có | Có |
+| Xem tất cả/phân công chat | Không | Không | Không | Có |
+| CRUD sản phẩm/giá/danh mục/banner/promotion | Không | Không | Không | Có |
+| Mời/quản lý Staff, báo cáo, settings, audit | Không | Không | Không | Có |
 
-Guest là trạng thái chưa đăng nhập, không phải vai trò tài khoản. Các vai trò tài khoản dự kiến là Customer, Staff và Owner. Đây là ma trận đề xuất; xác nhận với yêu cầu nghiệp vụ trước khi coi quyền là quyết định cuối cùng.
+Ma trận là đặc tả nghiệp vụ; chỉ các quyền có mapping/RLS/service đã triển khai mới được bật. Commerce UI/service đã nối catalog/SKU, inventory, orders, address, COD checkout, favorites, eligible reviews và chat text. Migration/RLS và các luồng này chưa qua kiểm thử Supabase live; các giới hạn liệt kê tại mục 1 vẫn phải được giữ chính xác.
 
-## 4. Quy tắc bắt buộc khi xây dựng website
+## 6. Bảo mật và xác thực
 
-### Nghiệp vụ và kiến trúc
+- Supabase Auth quản lý password và session; không tự lưu mật khẩu hoặc token vào bảng profile.
+- Email signup, Google OAuth, reset callback và email invitation cần cấu hình redirect allow list/SMTP trong Supabase.
+- `VITE_SUPABASE_URL` + `VITE_SUPABASE_PUBLISHABLE_KEY` (hoặc anon key legacy) là biến client. Không bao giờ đặt service-role hoặc OAuth secret trong `VITE_*`.
+- Catalog ảnh dùng public Storage bucket `product-images` (hoặc `VITE_SUPABASE_PRODUCT_BUCKET`); upload chỉ được mở khi đã có UI/policy phù hợp.
+- `bootstrap-owner` tắt verify-JWT có chủ đích vì chưa có Owner, nhưng phải giữ `OWNER_BOOTSTRAP_SECRET` đủ mạnh, HTTPS, database guard và endpoint một lần. Xóa secret sau bootstrap.
+- Staff endpoint phải xác minh user qua Supabase Auth và RPC trước khi dùng service role; store scope chỉ lấy từ database context.
+- UI hiển thị trạng thái loading, anonymous, authenticated, inactive, error và unconfigured; không vẽ giao diện quản trị trong lúc chưa nạp quyền.
+- Sanitise lỗi hiển thị; không đưa chi tiết SQL/service nội bộ ra giao diện.
 
-1. Trước khi code một luồng, xác định người dùng, điều kiện truy cập, dữ liệu vào/ra, trạng thái lỗi và ảnh hưởng tới dữ liệu hiện có.
-2. Giữ một frontend với hai layout; không tạo app riêng cho từng vai trò.
-3. Tách trách nhiệm: giao diện ở frontend, quy tắc nghiệp vụ và kiểm tra quyền ở backend, dữ liệu và chính sách truy cập ở database.
-4. Không phát minh nghiệp vụ chưa được yêu cầu. Nếu chi tiết còn thiếu nhưng không chặn công việc, chọn hành vi đơn giản, nhất quán và ghi giả định vào tài liệu; nếu nó ảnh hưởng dữ liệu, quyền hoặc kiến trúc, hỏi người dùng trước khi quyết định.
-5. Chỉ thêm thư viện, framework và dịch vụ ngoài khi cần cho yêu cầu đã rõ; cập nhật hướng dẫn thiết lập khi thêm phụ thuộc.
+## 7. UI và accessibility
 
-### Bảo mật và phân quyền
+1. Tuân thủ `frontend/COLOR_SYSTEM.md` và `frontend/src/styles/tokens.css`; không tạo palette riêng theo role.
+2. Dùng logo T-clothes duy nhất từ `frontend/src/components/BrandMark.jsx` và asset `frontend/src/assets/brand/`. Không dùng logo T-compapy trên website.
+3. Ưu tiên spacing theo bội số 8px, cùng hệ bo góc/typography, responsive Desktop/Tablet/Mobile.
+4. Có loading/empty/error/success/disabled states phù hợp. Trạng thái không chỉ thể hiện bằng màu.
+5. Form có label, error association, bàn phím và focus rõ; target độ tương phản WCAG AA.
+6. Không hiển thị Google/Apple hoặc tính năng thanh toán như đã bật khi chưa cấu hình thật.
+7. Dữ liệu demo phải gắn nhãn; không dùng để tạo số liệu quản lý hoặc quyết định tồn kho/đơn hàng.
 
-1. Mặc định từ chối khi không xác thực được người dùng hoặc không xác định được quyền.
-2. Backend phải xác minh danh tính và quyền trên mọi thao tác cần bảo vệ; không tin role, user ID, giá, tổng tiền hay quyền do trình duyệt gửi lên.
-3. Khi dùng Supabase, áp dụng RLS cho bảng có dữ liệu người dùng hoặc nghiệp vụ. Frontend không được dùng service-role key; chỉ dùng khóa được phép công khai theo thiết kế Supabase.
-4. Chỉ thành viên hội thoại hoặc vai trò quản trị được phép mới đọc/ghi hội thoại và tin nhắn. Kiểm tra quyền ở cả API và RLS khi cả hai lớp được dùng.
-5. Validate và chuẩn hóa dữ liệu ở ranh giới tin cậy. Không ghi token, mật khẩu, khóa hoặc nội dung bí mật vào log.
-6. Tách cấu hình theo môi trường; `.env.example` chỉ chứa tên biến và giá trị mẫu an toàn. Không commit `.env`, service key hay thông tin đăng nhập.
+## 8. Test và quy trình làm việc
 
-### Dữ liệu, đơn hàng và realtime
+Sau thay đổi liên quan, chạy các lệnh phù hợp trong `frontend/`:
 
-1. Thay đổi schema phải có migration có thể xem xét và áp dụng theo thứ tự; không chỉnh sửa dữ liệu production bằng thao tác thủ công không được ghi lại.
-2. Xác định ràng buộc, trạng thái hợp lệ và cách xử lý lỗi cho tồn kho và đơn hàng trước khi cập nhật nhiều bản ghi. Không tin giá hoặc số lượng do client tự khai báo.
-3. Lưu lịch sử tin nhắn bền vững trong database. Realtime chỉ báo cập nhật; nó không thay thế lưu trữ, xác thực, phân quyền, lịch sử hay trạng thái đã đọc.
-4. Nếu triển khai trên Vercel, không thiết kế tính năng realtime dựa vào một tiến trình Express luôn chạy. Chọn API/serverless tương thích với deployment và dùng dịch vụ realtime phù hợp.
-5. Chỉ triển khai upload ảnh, typing indicator, ghim tin, phân công nhân viên hoặc ghi chú nội bộ khi yêu cầu và chính sách truy cập cho các chức năng đó đã được xác định.
+```powershell
+npm test
+npm run build
+```
 
-### Giao diện và chất lượng
+Test hiện có là unit test; không thay cho kiểm thử live Supabase, migration SQL, RLS, RPC, OAuth, email hoặc browser/device. Không tuyên bố các kiểm tra chưa chạy.
 
-1. Dùng component, tên biến và thông báo nhất quán; giữ component tập trung vào một trách nhiệm rõ ràng.
-2. Thiết kế trạng thái tải, rỗng, thành công và lỗi cho luồng tương tác; thông báo cho người dùng phải dễ hiểu và không tiết lộ chi tiết nội bộ.
-3. Hỗ trợ màn hình nhỏ, điều hướng bàn phím, nhãn biểu mẫu và độ tương phản đủ dùng. Không chỉ dựa vào màu sắc để truyền đạt trạng thái.
-4. Không để dữ liệu mẫu, tài khoản demo hoặc nhánh debug xuất hiện trong luồng production nếu chưa được yêu cầu.
-5. Không tuyên bố đã chạy, kiểm thử hay triển khai nếu chưa thực sự thực hiện. Khi thay đổi code, nêu rõ cách kiểm tra phù hợp và giới hạn còn lại.
+Trước khi hoàn tất:
 
-### Quy tắc khi AI chỉnh sửa repository
-
-1. Đọc `README.md`, tệp này và các tệp liên quan trước khi sửa; kiểm tra trạng thái Git để tránh ghi đè thay đổi có sẵn.
-2. Giữ phạm vi thay đổi theo yêu cầu. Không xóa, đổi tên hoặc định dạng lại diện rộng tệp không liên quan.
-3. Nếu hành vi hoặc kiến trúc thay đổi, cập nhật tài liệu tương ứng cùng lúc; phân biệt rõ phần đã triển khai với phần dự kiến.
-4. Trước khi hoàn tất, xem lại diff và báo các tệp đã tạo/sửa, quyết định đáng chú ý và việc kiểm tra đã thực hiện. Không bịa kết quả kiểm tra.
-5. Cập nhật README khi có hướng dẫn cài đặt/chạy thật; không ghi lệnh chạy giả khi ứng dụng chưa được khởi tạo.
-
-## 5. Chat và mô hình dữ liệu gợi ý
-
-Các bảng chat dự kiến: `profiles`, `conversations`, `conversation_members`, `messages`. Khi dùng Supabase Auth, `profiles` liên kết với `auth.users`. Chỉ người có quyền được đọc và ghi từng hội thoại. Tập bảng và quy tắc này là gợi ý kiến trúc, cần được hoàn thiện bằng ERD, migration và chính sách RLS trước khi xây dựng.
-
-Chức năng chat dự kiến gồm gửi/nhận realtime, lưu lịch sử và có thể hỗ trợ ảnh, trả lời, ghim hội thoại, đã đọc, đang nhập, phân công nhân viên và ghi chú nội bộ. Không coi các chức năng nâng cao là tự có khi bật Realtime.
-
-## 6. Ưu tiên phát triển
-
-1. Chốt nghiệp vụ, vai trò, quyền và công nghệ.
-2. Thiết kế ERD, schema, migration và RLS.
-3. Xây dựng xác thực/phân quyền.
-4. Làm frontend dùng chung với Shop Layout và Management Layout.
-5. Xây API và nghiệp vụ sản phẩm, tồn kho, đơn hàng.
-6. Tích hợp chat, lưu trữ tệp nếu cần và chính sách truy cập.
-7. Bổ sung kiểm thử chức năng, phân quyền và bảo mật; cấu hình triển khai theo môi trường đã chọn.
+1. Xem `git diff` và `git status`; phân biệt thay đổi người dùng có từ trước.
+2. Cập nhật README/PROJECT_STRUCTURE/docs khi trạng thái kiến trúc hoặc cách chạy đổi.
+3. Nêu files changed, quyết định quan trọng, test đã chạy, phần chưa thể kiểm chứng và việc cần cấu hình ngoài repository.
+4. Không commit/push/deploy trừ khi người dùng yêu cầu rõ trong phạm vi công việc hiện tại.

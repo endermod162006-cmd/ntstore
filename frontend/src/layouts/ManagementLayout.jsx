@@ -1,0 +1,54 @@
+import { useState } from 'react'
+import { NavLink, Outlet, useNavigate } from 'react-router'
+import { ArrowLeft, LogOut, Menu, ShieldCheck, Store, X } from 'lucide-react'
+import { useAuth } from '../auth/AuthProvider'
+import { MANAGEMENT_NAVIGATION, ROLE_LABEL } from '../auth/permissions'
+import { BrandLogoWordmark } from '../components/BrandMark'
+
+export default function ManagementLayout() {
+  const auth = useAuth()
+  const navigate = useNavigate()
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const items = MANAGEMENT_NAVIGATION.filter((item) => auth.hasPermission(item.permission))
+
+  const handleSignOut = async () => {
+    await auth.signOut()
+    navigate('/', { replace: true })
+  }
+
+  return (
+    <div className="workspace-shell">
+      <button type="button" className="workspace-mobile-toggle" aria-label={mobileOpen ? 'Đóng menu' : 'Mở menu'} onClick={() => setMobileOpen((open) => !open)}>
+        {mobileOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+      </button>
+      {mobileOpen && <button type="button" className="workspace-scrim" aria-label="Đóng menu" onClick={() => setMobileOpen(false)} />}
+
+      <aside className={`workspace-sidebar ${mobileOpen ? 'is-open' : ''}`}>
+        <NavLink to="/" className="workspace-brand" aria-label="T-clothes — về cửa hàng" onClick={() => setMobileOpen(false)}>
+          <BrandLogoWordmark />
+        </NavLink>
+        <div className="workspace-store-label"><Store size={16} aria-hidden="true" /><span>Khu vực quản lý</span></div>
+        <nav className="workspace-nav" aria-label="Điều hướng quản lý">
+          {items.map((item) => (
+            <NavLink key={item.path} to={item.path} end={item.path === '/management'} onClick={() => setMobileOpen(false)} className={({ isActive }) => `workspace-nav__link ${isActive ? 'is-active' : ''}`}>
+              <span>{item.label}</span>
+            </NavLink>
+          ))}
+        </nav>
+        <NavLink to="/" className="workspace-back-link" onClick={() => setMobileOpen(false)}><ArrowLeft size={16} aria-hidden="true" /> Về cửa hàng</NavLink>
+      </aside>
+
+      <div className="workspace-main">
+        <header className="workspace-header">
+          <div><span className="workspace-header__eyebrow">T-clothes</span><strong>{ROLE_LABEL[auth.role] || 'Tài khoản'}</strong></div>
+          <div className="workspace-user">
+            <span className="workspace-user__avatar" aria-hidden="true"><ShieldCheck size={18} /></span>
+            <span className="workspace-user__details"><strong>{auth.profile?.fullName || auth.user?.email}</strong><small>{auth.user?.email}</small></span>
+            <button type="button" className="workspace-signout" onClick={handleSignOut}><LogOut size={16} aria-hidden="true" /><span>Đăng xuất</span></button>
+          </div>
+        </header>
+        <main className="workspace-content" id="main-content"><Outlet /></main>
+      </div>
+    </div>
+  )
+}

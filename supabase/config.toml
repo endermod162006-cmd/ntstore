@@ -1,0 +1,10 @@
+project_id = "t-clothes"
+
+[functions.auth-context]
+verify_jwt = true
+
+[functions.staff-invitations]
+verify_jwt = true
+
+[functions.bootstrap-owner]
+verify_jwt = false
