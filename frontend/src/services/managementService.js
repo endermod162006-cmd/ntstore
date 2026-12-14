@@ -1,3 +1,4 @@
+import { normalizePhone, normalizeUsername } from '../utils/authValidation'
 import { supabase } from './supabaseClient'
 
 function client() {
@@ -9,10 +10,54 @@ function localDateTimeToIso(value) {
   return value ? new Date(value).toISOString() : null
 }
 
+async function extractFunctionError(error, fallback) {
+  try {
+    const payload = await error?.context?.json()
+    if (payload?.error) return new Error(payload.error)
+  } catch {
+    // Ignore non-JSON error bodies and use fallback message
+  }
+  return new Error(error?.message || fallback)
+}
+
 export async function listManagedStaff(storeId) {
   const { data, error } = await client().rpc('list_store_staff_admin', { _store_id: storeId })
   if (error) throw error
   return data || []
+}
+
+export async function inviteStaffMember({
+  email,
+  fullName,
+  username = '',
+  phone = '',
+  password = '',
+  roleCode = 'SALES_STAFF',
+  branchId = '',
+}) {
+  const { data, error } = await client().functions.invoke('staff-invitations', {
+    body: {
+      email: email.trim().toLowerCase(),
+      fullName: fullName.trim(),
+      username: normalizeUsername(username),
+      phone: phone.trim() ? normalizePhone(phone) : '',
+      password,
+      roleCode,
+      branchId,
+    },
+  })
+  if (error) throw await extractFunctionError(error, 'Không thể tạo tài khoản nhân viên.')
+  if (data?.error) throw new Error(data.error)
+  return data
+}
+
+export async function assignStaffBranchRole(staffId, roleCode, branchId) {
+  const { error } = await client().rpc('assign_store_staff_branch_role', {
+    _staff_id: staffId,
+    _role_code: roleCode,
+    _branch_id: branchId,
+  })
+  if (error) throw error
 }
 
 export async function updateManagedStaff(staffId, fullName, phone) {
@@ -39,14 +84,211 @@ export async function listAuditLogs(storeId) {
   return data || []
 }
 
-export async function loadRevenueReport(storeId, from, to) {
+export async function loadRevenueReport(storeId, from, to, branchId = null) {
   const { data, error } = await client().rpc('get_store_revenue_report', {
     _store_id: storeId,
     _from: from,
     _to: to,
+    _branch_id: branchId || null,
+  })
+  if (error) throw error
+  return data
+}
+
+export async function listPublicBranches(storeId) {
+  const { data, error } = await client()
+    .from('branches')
+    .select('id, store_id, code, name, address, phone, is_active, is_default_online, sort_order')
+    .eq('store_id', storeId)
+    .eq('is_active', true)
+    .order('sort_order')
+    .order('name')
+  if (error) throw error
+  return data || []
+}
+
+export async function listStoreBranches(storeId) {
+  const { data, error } = await client().rpc('list_store_branches', { _store_id: storeId })
+  if (error) throw error
+  return data || []
+}
+
+export async function createStoreBranch(storeId, values) {
+  const { data, error } = await client().rpc('create_store_branch', {
+    _store_id: storeId,
+    _code: values.code,
+    _name: values.name,
+    _address: values.address || '',
+    _phone: values.phone || '',
+    _is_default_online: Boolean(values.isDefaultOnline),
+  })
+  if (error) throw error
+  return data
+}
+
+export async function updateStoreBranch(branchId, values) {
+  const { error } = await client().rpc('update_store_branch', {
+    _branch_id: branchId,
+    _code: values.code,
+    _name: values.name,
+    _address: values.address || '',
+    _phone: values.phone || '',
+    _is_default_online: Boolean(values.isDefaultOnline),
+  })
+  if (error) throw error
+}
+
+export async function setStoreBranchActive(branchId, active) {
+  const { error } = await client().rpc('set_store_branch_active', {
+    _branch_id: branchId,
+    _active: Boolean(active),
+  })
+  if (error) throw error
+}
+
+export async function deleteOrDeactivateBranch(branchId) {
+  const { data, error } = await client().rpc('delete_or_deactivate_branch', {
+    _branch_id: branchId,
+  })
+  if (error) throw error
+  return data
+}
+
+export async function allocateLegacyInventoryToBranch(variantId, branchId, quantity) {
+  const { data, error } = await client().rpc('allocate_legacy_inventory_to_branch', {
+    _variant_id: variantId,
+    _branch_id: branchId,
+    _quantity: Number(quantity),
+  })
+  if (error) throw error
+  return data
+}
+
+export async function allocateAllLegacyInventoryToBranch(branchId, percent = 100) {
+  const { data, error } = await client().rpc('allocate_all_legacy_inventory_to_branch', {
+    _branch_id: branchId,
+    _percent: Number(percent),
+  })
+  if (error) throw error
+  return data
+}
+
+export async function listPosTransactions(storeId, branchId = null, status = null) {
+  const { data, error } = await client().rpc('list_pos_transactions', {
+    _store_id: storeId,
+    _branch_id: branchId || null,
+    _status: status || null,
   })
   if (error) throw error
   return data || []
+}
+
+export async function createPosTransactionDraft(storeId, payload) {
+  const { data, error } = await client().rpc('create_pos_transaction_draft', {
+    _store_id: storeId,
+    _branch_id: payload.branchId || null,
+    _customer_name: payload.customerName || 'Khách lẻ tại quầy',
+    _customer_phone: payload.customerPhone || '',
+    _payment_recording_method: payload.paymentRecordingMethod || 'CASH',
+    _payment_reference: payload.paymentReference || '',
+    _discount_amount: Number(payload.discountAmount) || 0,
+    _note: payload.note || '',
+    _items: payload.items || [],
+  })
+  if (error) throw error
+  return data
+}
+
+export async function submitPosTransaction(transactionId) {
+  const { error } = await client().rpc('submit_pos_transaction', { _transaction_id: transactionId })
+  if (error) throw error
+}
+
+export async function approvePosTransaction(transactionId, note = '') {
+  const { error } = await client().rpc('approve_pos_transaction', {
+    _transaction_id: transactionId,
+    _note: note,
+  })
+  if (error) throw error
+}
+
+export async function rejectPosTransaction(transactionId, reason) {
+  const { error } = await client().rpc('reject_pos_transaction', {
+    _transaction_id: transactionId,
+    _reason: reason,
+  })
+  if (error) throw error
+}
+
+export async function cancelPosTransaction(transactionId, note = '') {
+  const { error } = await client().rpc('cancel_pos_transaction', {
+    _transaction_id: transactionId,
+    _note: note,
+  })
+  if (error) throw error
+}
+
+export async function listStockRequests(storeId, branchId = null, status = null) {
+  const { data, error } = await client().rpc('list_stock_requests', {
+    _store_id: storeId,
+    _branch_id: branchId || null,
+    _status: status || null,
+  })
+  if (error) throw error
+  return data || []
+}
+
+export async function createStockRequestDraft(storeId, payload) {
+  const { data, error } = await client().rpc('create_stock_request_draft', {
+    _store_id: storeId,
+    _branch_id: payload.branchId || null,
+    _supplier_name: payload.supplierName || '',
+    _note: payload.note || '',
+    _items: payload.items || [],
+  })
+  if (error) throw error
+  return data
+}
+
+export async function submitStockRequest(requestId) {
+  const { error } = await client().rpc('submit_stock_request', { _request_id: requestId })
+  if (error) throw error
+}
+
+export async function approveStockRequest(requestId, note = '') {
+  const { error } = await client().rpc('approve_stock_request', {
+    _request_id: requestId,
+    _note: note,
+  })
+  if (error) throw error
+}
+
+export async function rejectStockRequest(requestId, reason) {
+  const { error } = await client().rpc('reject_stock_request', {
+    _request_id: requestId,
+    _reason: reason,
+  })
+  if (error) throw error
+}
+
+export async function cancelStockRequest(requestId, note = '') {
+  const { error } = await client().rpc('cancel_stock_request', {
+    _request_id: requestId,
+    _note: note,
+  })
+  if (error) throw error
+}
+
+export async function directRestockBranchInventory(storeId, payload) {
+  const { data, error } = await client().rpc('direct_restock_branch_inventory', {
+    _store_id: storeId,
+    _branch_id: payload.branchId || null,
+    _supplier_name: payload.supplierName || '',
+    _note: payload.note || '',
+    _items: payload.items || [],
+  })
+  if (error) throw error
+  return data
 }
 
 export async function loadStoreSettings(storeId) {

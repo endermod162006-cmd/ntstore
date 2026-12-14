@@ -1,28 +1,28 @@
 # Hướng dẫn bắt buộc cho AI — T-clothes
 
-Đọc file này **trước mọi yêu cầu hoặc lệnh trong repository**, rồi đọc phần liên quan trong `AGENT.md`, `README.md` và tài liệu được chỉ tới bên dưới. Khi viết prompt hướng dẫn AI làm việc với đồ án, luôn đặt yêu cầu đọc `AGENTS.md` ở đầu prompt và đưa quy trình chạy, kiểm tra, commit, merge, xác minh Vercel ở mục cuối vào prompt. Cập nhật sơ đồ này khi đường dẫn hoặc kiến trúc đổi.
+**Quy tắc bắt buộc trước mọi lệnh:** Trước mọi yêu cầu, thao tác sửa mã nguồn hoặc chạy bất kỳ lệnh nào trong repository này, AI và người vận hành **bắt buộc phải đọc `AGENTS.md` và `AGENT.md` trước tiên**, sau đó đọc `README.md`, `PROJECT_STRUCTURE.md` và tài liệu/mã nguồn sở hữu phần sắp sửa. Khi viết prompt hướng dẫn AI làm việc với đồ án, luôn đặt yêu cầu đọc `AGENTS.md` và `AGENT.md` trước mọi lệnh ở đầu prompt và đưa quy trình chạy, kiểm tra, commit, merge, xác minh Vercel ở mục cuối vào prompt. Cập nhật sơ đồ này khi đường dẫn hoặc kiến trúc đổi.
 
 ## Sơ đồ đọc nhanh
 
 | Việc cần tìm | Nguồn chính |
 | --- | --- |
 | Tổng quan, lệnh chạy, trạng thái hiện tại | `README.md`, `package.json`, `PROJECT_STRUCTURE.md` |
-| Route và màn storefront, đăng nhập, account, management | `frontend/src/App.jsx`; màn nghiệp vụ tại `frontend/src/pages/` |
-| Session, Google OAuth, quyền và route guard | `frontend/src/auth/`, `frontend/src/services/authService.js`, `frontend/src/services/supabaseClient.js`, `frontend/src/components/AuthPage.jsx` |
-| Catalog, giỏ hàng, checkout, quản trị, chat | `frontend/src/services/`, `frontend/src/pages/CommercePages.jsx`, `frontend/src/pages/WorkspacePages.jsx`, `frontend/src/pages/ChatPage.jsx` |
+| Route và màn storefront, đăng nhập, account, management | `frontend/src/App.jsx`; màn nghiệp vụ tại `frontend/src/pages/` (`BranchOperationsPages.jsx`, `CommercePages.jsx`, `WorkspacePages.jsx`, `ChatPage.jsx`) |
+| Session, Google OAuth, RBAC phân tầng & route guard | `frontend/src/auth/`, `frontend/src/services/authService.js`, `frontend/src/services/supabaseClient.js`, `frontend/src/components/AuthPage.jsx` |
+| Chi nhánh, bán tại quầy (POS), phê duyệt, tồn kho, đơn online, báo cáo | `frontend/src/services/managementService.js`, `frontend/src/services/commerceService.js`, `frontend/src/services/cartService.js`, `frontend/src/pages/BranchOperationsPages.jsx`, `frontend/src/pages/CommercePages.jsx`, `frontend/src/pages/WorkspacePages.jsx` |
 | Danh mục và dữ liệu mẫu | `frontend/src/data/`; dữ liệu mẫu không phải dữ liệu production |
 | CSS và hệ màu | `frontend/src/styles/`, `frontend/COLOR_SYSTEM.md` |
 | Image API riêng | `backend/src/`, `backend/README.md`; `frontend/src/services/imageProcessingService.js`; proxy trong `frontend/vite.config.js` |
-| Schema, RLS, RPC và Storage | `supabase/migrations/`; migration mới theo thứ tự thời gian |
+| Schema, chi nhánh, RBAC, đối soát kho, phê duyệt, RLS, RPC | `supabase/migrations/` (bao gồm `20261215000100_branches_rbac_approvals_reporting.sql`, `20261215000200_service_role_table_grants.sql`) |
 | Supabase Edge Functions | `supabase/functions/` gồm `auth-context`, `login-with-identifier`, `staff-invitations`, `bootstrap-owner` |
 | Cấu hình Auth và hướng dẫn deploy | `supabase/config.toml`, `docs/architecture/auth-rbac.md`, `docs/deployment/supabase-vercel.md`, `frontend/vercel.json` |
-| Test | `frontend/tests/`, `backend/tests/`; script ở `package.json` |
+| Test | `frontend/tests/` (gồm `auth-access.test.js`, `rbac-branches.test.js`), `backend/tests/`; script ở `package.json` |
 
-Luồng chính: trình duyệt → React/Vite → Supabase Auth (email hoặc Google), Data API/RPC và Edge Functions. Image API Node trong `backend/` là dịch vụ riêng cho xử lý ảnh; `npm run dev` ở gốc chạy image API và Vite. Vercel build `frontend/`; Supabase và image API cần cấu hình, triển khai riêng. Sơ đồ route thực tế nằm ở cuối `frontend/src/App.jsx`; không coi sơ đồ này là bằng chứng một chức năng đã hoạt động trên production.
+Luồng chính: trình duyệt → React/Vite → Supabase Auth (email hoặc Google), Data API/RPC (`OWNER` → `BRANCH_MANAGER` → `SALES_STAFF`, `CUSTOMER`, Guest) và Edge Functions. Image API Node trong `backend/` là dịch vụ riêng cho xử lý ảnh; `npm run dev` ở gốc chạy image API và Vite. Vercel build `frontend/`; Supabase và image API cần cấu hình, triển khai riêng. Sơ đồ route thực tế nằm ở cuối `frontend/src/App.jsx`; không coi sơ đồ này là bằng chứng một chức năng đã hoạt động trên production.
 
 ## Bắt đầu mỗi công việc
 
-1. Đọc `AGENTS.md` trước, rồi `AGENT.md` và mã/tài liệu sở hữu phần sắp sửa. Kiểm tra `git status` và diff trước khi sửa; giữ nguyên thay đổi đã có của người dùng.
+1. Đọc `AGENTS.md` và `AGENT.md` trước mọi lệnh, rồi kiểm tra `git status` và diff trước khi sửa; giữ nguyên thay đổi đã có của người dùng.
 2. Trong prompt giao việc, yêu cầu khởi động và kiểm tra **toàn bộ dịch vụ liên quan**: `npm --prefix frontend ci` và `npm --prefix backend install` nếu thiếu dependencies, sau đó `npm run dev` từ gốc để chạy Vite + image API. Không mở thêm bản Vite nếu cổng đã có server. Kiểm tra `GET /api/health` và tải trang local.
 3. Với công việc cần đăng nhập hoặc dữ liệu, kiểm tra `frontend/.env.local` có `VITE_SUPABASE_URL` và publishable/anon key hợp lệ, kết nối tới project Supabase đích, migration/function cần thiết đã triển khai và Google provider cùng redirect URL đã cấu hình. Nếu dùng Supabase local, chạy `supabase start` sau khi kiểm tra Docker/CLI và dùng URL/key local do CLI cấp. `npm run dev` không tự khởi động Supabase. Không đưa secret hoặc nội dung `.env.local` vào prompt, log, commit hay Vite client env.
 4. Kiểm tra luồng Google OAuth thật khi công việc chạm xác thực: nút đăng nhập, chuyển tới Google, callback `/auth/callback`, session và quyền sau đăng nhập. Không gọi kiểm tra này là đạt nếu chỉ build hoặc mở trang đăng nhập.

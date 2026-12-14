@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { authService } from '../services/authService'
+import { inviteStaffMember } from '../services/managementService'
 import { isSupabaseConfigured, supabase } from '../services/supabaseClient'
 import { hasAllPermissions, hasAnyPermission, hasPermission, hasRole } from './permissions'
 
@@ -144,7 +145,7 @@ export function AuthProvider({ children }) {
     setAccessContext((current) => current ? { ...current, full_name: profile.full_name, phone: profile.phone } : current)
     return profile
   }, [])
-  const inviteStaff = useCallback(async (values) => authService.inviteStaff(values), [])
+  const inviteStaff = useCallback(async (values) => inviteStaffMember(values), [])
 
   const status = !isSupabaseConfigured
     ? 'unconfigured'
@@ -172,6 +173,11 @@ export function AuthProvider({ children }) {
     user: session?.user || null,
     role: accessContext?.role || null,
     storeId: accessContext?.store_id || null,
+    branchId: accessContext?.branch_id || null,
+    branchName: accessContext?.branch_name || '',
+    branchCode: accessContext?.branch_code || '',
+    branchActive: accessContext?.branch_active ?? null,
+    needsBranchAssignment: Boolean(accessContext?.needs_branch_assignment),
     profile: accessContext ? {
       id: accessContext.user_id,
       fullName: accessContext.full_name || '',

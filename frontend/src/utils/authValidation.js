@@ -64,9 +64,19 @@ export function validateLoginForm({ identifier, password }) {
 }
 
 /**
- * Validate staff creation/invitation form submitted by store Owner.
+ * Validate staff creation/invitation form submitted by OWNER or BRANCH_MANAGER.
  */
-export function validateStaffForm({ fullName, email, username = '', phone = '', password = '', sendInvite = false }) {
+export function validateStaffForm({
+  fullName,
+  email,
+  username = '',
+  phone = '',
+  password = '',
+  sendInvite = false,
+  roleCode = 'SALES_STAFF',
+  branchId = '',
+  requireBranch = false,
+}) {
   const errors = {}
 
   if (!String(fullName ?? '').trim()) {
@@ -89,6 +99,14 @@ export function validateStaffForm({ fullName, email, username = '', phone = '', 
 
   if (String(phone ?? '').trim() && !isValidPhone(String(phone))) {
     errors.phone = 'Số điện thoại cần theo định dạng Việt Nam (ví dụ: 0912345678).'
+  }
+
+  if (!['BRANCH_MANAGER', 'SALES_STAFF'].includes(roleCode)) {
+    errors.roleCode = 'Vai trò hợp lệ là Quản lý chi nhánh hoặc Nhân viên bán hàng.'
+  }
+
+  if (requireBranch && !String(branchId ?? '').trim()) {
+    errors.branchId = 'Vui lòng chọn chi nhánh làm việc.'
   }
 
   if (!sendInvite) {

@@ -1,8 +1,8 @@
-# Kiến trúc Authentication và RBAC
+# Kiến trúc Authentication, RBAC, Chi nhánh, Phê duyệt và Báo cáo
 
 ## Mục tiêu và giới hạn
 
-T-clothes dùng một frontend chung cho Guest, Customer, Staff và Owner. Khi Supabase được cấu hình, catalog, banners, promotions, Customer favorites/cart, địa chỉ, đơn hàng, tồn kho, Staff management, report và chat dùng database/RLS/RPC; checkout hiện tạo đơn COD. Catalog mẫu trong `frontend/src/data/products.js` chỉ là fallback development. Migrations chưa được áp dụng/kiểm thử trên project Supabase live, nên các luồng cần backend chưa thể xác nhận vận hành thực tế.
+T-clothes dùng một frontend chung cho Guest, Customer, `SALES_STAFF`, `BRANCH_MANAGER` và `OWNER`. Khi Supabase được cấu hình, toàn bộ phân quyền, phạm vi chi nhánh, tồn kho chi nhánh, đối soát tồn kho cũ, quy trình duyệt giao dịch tại quầy & nhập hàng, đơn online COD và báo cáo doanh thu được thực thi bằng PostgreSQL RLS, `SECURITY DEFINER` RPC và Edge Functions. Catalog mẫu trong `frontend/src/data/products.js` chỉ là fallback development. Thanh toán trực tuyến qua cổng ngân hàng/ví và tính lợi nhuận (COGS) chưa triển khai.
 
 ## Sơ đồ luồng
 
@@ -10,31 +10,31 @@ T-clothes dùng một frontend chung cho Guest, Customer, Staff và Owner. Khi S
 React Router
   └─ AuthProvider ── Supabase Auth session
        └─ RPC get_my_access_context()
-            └─ profiles + user_roles + role_permissions
+            └─ profiles + user_roles + branches + role_permissions
 
-Browser ── Supabase Data API ── RLS + has_permission()
-Owner ── staff-invitations Edge Function ── kiểm tra JWT/quyền ── service role
+Browser ── Supabase Data API ── RLS + has_permission() + has_branch_permission()
+Browser ── SECURITY DEFINER RPC (FOR UPDATE) ── atomic POS / Restock / Checkout / Revenue
+Owner / Branch Manager ── staff-invitations Edge Function ── kiểm tra JWT/cấp bậc/chi nhánh ── service role
 Admin ── bootstrap-owner Edge Function ── secret một lần ── service role
 ```
 
-Frontend chỉ dùng `VITE_SUPABASE_URL` và publishable/anon key. Service-role key chỉ tồn tại trong môi trường Edge Function. Route guard và PermissionGate giúp điều chỉnh giao diện; RLS và kiểm tra server mới là ranh giới bảo mật.
+Frontend chỉ dùng `VITE_SUPABASE_URL` và publishable/anon key. Service-role key chỉ tồn tại trong môi trường Edge Function. Route guard và `PermissionGate` chỉ điều chỉnh hiển thị; RLS, `has_branch_permission()`, khóa `FOR UPDATE` và kiểm tra server mới là ranh giới bảo mật.
 
 ## Bảng và nguồn quyền
 
-Migration `supabase/migrations/20261207000100_auth_rbac_foundation.sql` tạo:
+Migration `20261207000100_auth_rbac_foundation.sql` kết hợp nâng cấp `20261215000100_branches_rbac_approvals_reporting.sql` và `20261215000200_service_role_table_grants.sql` cung cấp:
 
 | Bảng | Mục đích |
 |---|---|
-| `stores` | Phạm vi cửa hàng cho Staff/Owner |
+| `stores` | Thực thể cửa hàng mẹ (`T-clothes`) |
+| `branches` | Chi nhánh thuộc cửa hàng (`store_id`, `code`, `name`, `is_active`, `is_default_online`); seed idempotent `HN` (Hà Nội) và `HCM` (TP. Hồ Chí Minh) |
 | `profiles` | Họ tên, tên đăng nhập (`username`), điện thoại và trạng thái tài khoản; khóa ngoại tới `auth.users` |
-| `roles` | `CUSTOMER`, `STAFF`, `OWNER` |
-| `permissions` | Danh mục mã quyền |
-| `role_permissions` | Ánh xạ quyền được khai báo rõ theo role; Owner không tự kế thừa quyền Customer |
-| `user_roles` | Một role và phạm vi store cho mỗi tài khoản; metadata tự khai báo không được dùng để cấp role |
-| `audit_logs` | Ghi sự kiện quản trị; đọc qua RLS chỉ khi có `audit.view` trong store tương ứng |
-| `owner_bootstrap_guard` | Khóa trạng thái một lần để ngăn hai yêu cầu bootstrap chạy đồng thời |
-
-Quan hệ của phần schema đã triển khai:
+| `roles` | `CUSTOMER`, `SALES_STAFF`, `BRANCH_MANAGER`, `OWNER` (đã chuyển đổi an toàn vai trò `STAFF` cũ) |
+| `permissions` | Danh mục mã quyền bao gồm quyền chi nhánh, POS, phiếu nhập, phê duyệt, đối soát tồn cũ |
+| `role_permissions` | Ánh xạ quyền tường minh theo vai trò; `SALES_STAFF` không có quyền tự duyệt hay chỉnh kho trực tiếp; `OWNER` không kế thừa quyền `CUSTOMER` |
+| `user_roles` | Một role, `store_id` và `branch_id` cho mỗi user (`OWNER` `branch_id = null`, `BRANCH_MANAGER` bắt buộc `branch_id`, `SALES_STAFF` gắn chi nhánh trước khi thao tác) |
+| `audit_logs` | Ghi sự kiện quản trị; đọc qua RLS chỉ khi có `audit.view` (`OWNER`) |
+| `owner_bootstrap_guard` | Khóa trạng thái một lần cho `bootstrap-owner` |
 
 ```mermaid
 erDiagram
@@ -43,166 +43,72 @@ erDiagram
   ROLES ||--o{ USER_ROLES : "role_code"
   ROLES ||--o{ ROLE_PERMISSIONS : "role_code"
   PERMISSIONS ||--o{ ROLE_PERMISSIONS : "permission_code"
+  STORES ||--o{ BRANCHES : "store_id"
   STORES ||--o{ USER_ROLES : "store_id"
+  BRANCHES ||--o{ USER_ROLES : "branch_id"
   STORES ||--o{ AUDIT_LOGS : "store_id"
-  AUTH_USERS ||--o{ AUDIT_LOGS : "actor_id"
 ```
 
-`auth.users` là bảng hệ thống của Supabase, không được tạo lại bởi migration.
-
-### Schema commerce
-
-Migration `supabase/migrations/20261207000200_commerce_schema_and_rls.sql` bổ sung các bảng commerce; `20261207000300_store_operations.sql` thêm public contact settings và RPC vận hành Staff/báo cáo. Các bảng Data API bật RLS; thao tác đặc quyền được giới hạn bằng permission, phạm vi store hoặc RPC `SECURITY DEFINER`.
+### Schema commerce, tồn kho chi nhánh và quy trình phê duyệt
 
 | Nhóm | Bảng | Quy tắc chính |
 |---|---|---|
-| Catalog | `categories`, `products`, `product_variants`, `product_images` | Public chỉ đọc danh mục đang hoạt động và sản phẩm đã publish; catalog được quản lý theo store. Giá/archiving được kiểm tra riêng. |
-| Inventory | `inventory_stock`, `inventory_movements` | Đọc theo `inventory.view`; điều chỉnh qua `adjust_inventory()` và ghi movement/audit. |
-| Cart/checkout | `carts`, `cart_items`, `customer_addresses` | Cart, địa chỉ thuộc tài khoản; cart item phải trỏ tới variant đang bán trong cùng store. |
-| Orders | `orders`, `order_items`, `order_status_history` | Customer chỉ đọc đơn của mình; nhân viên có quyền `order.manage` đọc đơn trong store. Checkout trừ stock và ghi lịch sử trong một transaction. |
-| Engagement | `favorites`, `reviews` | Favorite thuộc user; review cần order item đã giao. Chỉ review `APPROVED` public đọc được. |
-| Store operations | `store_settings`, `banners`, `promotions`, `promotion_redemptions` | Contact settings/banner active public-read; Owner quản lý theo store. Mã promo được khóa và ghi nhận redemption khi checkout. |
-| Chat | `conversations`, `conversation_members`, `messages`, `message_attachments`, `message_reads`, `conversation_assignments`, `internal_notes` | Customer đọc/gửi hội thoại của mình; Staff đọc hội thoại được phân công; Owner có thể xem tất cả/phân công. Attachment chỉ có metadata, chưa cấu hình Storage. |
+| Catalog | `categories`, `products`, `product_variants`, `product_images` | Public chỉ đọc danh mục hoạt động và sản phẩm đã publish; catalog quản lý ở cấp store bởi `OWNER`. |
+| Tồn kho & Đối soát | `branch_inventory_stock`, `branch_inventory_movements`, `legacy_inventory_reconciliation`, `inventory_stock` | Tồn kho chia theo `(branch_id, variant_id)` bắt đầu từ 0; tồn kho cũ giữ trong `inventory_stock` + `legacy_inventory_reconciliation` không nhân đôi và chỉ `OWNER` được phân bổ (`allocate_legacy_inventory_to_branch`). |
+| Đơn hàng online | `orders`, `order_items`, `order_status_history` | Đơn cũ giữ `branch_id = NULL` (chỉ `OWNER` xem). `checkout_cart` chọn/nhận chi nhánh xử lý và trừ đúng tồn kho chi nhánh khi đặt đơn COD. `record_cod_order_payment` chỉ cho `OWNER` / `BRANCH_MANAGER` cùng chi nhánh xác nhận thu tiền COD sau giao hàng. |
+| Giao dịch tại quầy (POS) | `pos_transactions`, `pos_transaction_items`, `pos_transaction_history` | Tách biệt hoàn toàn khỏi `orders`. Trạng thái `DRAFT → PENDING_APPROVAL → APPROVED → COMPLETED` (hoặc `REJECTED`/`CANCELLED`). Kho chỉ trừ và `payment_recorded = true` khi duyệt nguyên tử với khóa `FOR UPDATE`; cấm tự duyệt và duyệt lặp. |
+| Nhập hàng & Phê duyệt | `stock_requests`, `stock_request_items`, `stock_request_history` | `SALES_STAFF` tạo nháp/gửi duyệt (`STAFF_RESTOCK_REQUEST`). `BRANCH_MANAGER` được duyệt (cùng chi nhánh, không tự duyệt) hoặc gọi `direct_restock_branch_inventory` (`MANAGER_DIRECT_RESTOCK`) có audit log. |
+| Chat & Operations | `conversations`, `messages`, `store_settings`, `banners`, `promotions` | Quản trị banner/khuyến mãi/cài đặt thuộc `OWNER`; chat hỗ trợ phân công theo chi nhánh/cửa hàng. |
 
-Quan hệ nghiệp vụ chính:
+### Ma trận role/permission cập nhật
 
-```mermaid
-erDiagram
-  STORES ||--o{ CATEGORIES : contains
-  STORES ||--o{ PRODUCTS : owns
-  CATEGORIES ||--o{ PRODUCTS : classifies
-  PRODUCTS ||--o{ PRODUCT_VARIANTS : offers
-  PRODUCTS ||--o{ PRODUCT_IMAGES : displays
-  PRODUCT_VARIANTS ||--|| INVENTORY_STOCK : tracks
-  PRODUCT_VARIANTS ||--o{ INVENTORY_MOVEMENTS : records
-  AUTH_USERS ||--o{ CARTS : owns
-  CARTS ||--o{ CART_ITEMS : contains
-  PRODUCT_VARIANTS ||--o{ CART_ITEMS : selected
-  AUTH_USERS ||--o{ CUSTOMER_ADDRESSES : saves
-  AUTH_USERS ||--o{ ORDERS : places
-  STORES ||--o{ ORDERS : receives
-  ORDERS ||--o{ ORDER_ITEMS : contains
-  ORDERS ||--o{ ORDER_STATUS_HISTORY : tracks
-  AUTH_USERS ||--o{ FAVORITES : saves
-  PRODUCTS ||--o{ FAVORITES : favorited
-  AUTH_USERS ||--o{ REVIEWS : writes
-  PRODUCTS ||--o{ REVIEWS : receives
-  STORES ||--o{ CONVERSATIONS : hosts
-  AUTH_USERS ||--o{ CONVERSATIONS : customer
-  CONVERSATIONS ||--o{ MESSAGES : contains
-  CONVERSATIONS ||--o{ CONVERSATION_MEMBERS : includes
-```
+| Nhóm quyền | Guest | Customer | Sales Staff | Branch Manager | Owner |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Xem/tìm sản phẩm công khai | Có | Có | Có | Có | Có |
+| Giỏ hàng | Có* | Có | Không | Không | Không |
+| Checkout COD, địa chỉ, đánh giá, yêu thích, chat gửi | Không | Có | Không | Không | Không |
+| Xem tồn kho & xử lý đơn online | Không | Không | Chi nhánh mình | Chi nhánh mình | Toàn cửa hàng |
+| Lập nháp & gửi duyệt thanh toán quầy / nhập hàng | Không | Không | Chi nhánh mình | Chi nhánh mình | Có |
+| Duyệt/từ chối yêu cầu (chống tự duyệt) & nhập thẳng | Không | Không | Không | Chi nhánh mình | Toàn cửa hàng |
+| Tạo/quản lý nhân viên | Không | Không | Không | `SALES_STAFF` cùng CN | Toàn cửa hàng |
+| Báo cáo doanh thu hợp nhất & so sánh chi nhánh | Không | Không | Không | Chi nhánh mình | Toàn cửa hàng |
+| Quản lý chi nhánh, đối soát tồn cũ, catalog, banner, settings, audit | Không | Không | Không | Không | Có |
 
-`checkout_cart()` snapshots shipping address and item prices, locks stock rows, validates availability, creates order/history/movement records, and empties the cart atomically. Overload with promotion code calls the base checkout, locks and validates the matching promotion, calculates the discount from server subtotal, reserves one use per customer and adjusts order total within the same transaction. Payment remains COD/ONLINE metadata only; no payment provider is connected. `update_order_status()` checks allowed transitions and restores stock on cancellation. `adjust_inventory()` validates store permission and prevents negative stock.
-
-Trigger `handle_new_auth_user` tạo profile và cấp duy nhất `CUSTOMER` khi tài khoản mới được tạo. Staff/Owner chỉ được gán bởi Edge Function quản trị. `get_my_access_context()` chỉ trả dữ liệu phiên hiện tại. `has_permission(permission, store_id)` được các policy dùng để kiểm tra quyền ở database.
-
-### Ma trận role/permission
-
-| Nhóm quyền | Guest | Customer | Staff | Owner |
-|---|:---:|:---:|:---:|:---:|
-| Xem/tìm sản phẩm công khai | Có | Có | Có | Có |
-| Giỏ hàng | Có* | Có | Không | Không |
-| Đơn hàng, checkout, địa chỉ cá nhân | Không | Có | Không | Không |
-| Yêu thích, đánh giá, chat gửi | Không | Có | Không | Không |
-| Xem sản phẩm, tồn kho, xử lý đơn | Không | Không | Có | Có |
-| Trả lời/ghim chat, ghi chú nội bộ | Không | Không | Có | Có |
-| Chat theo phân công | Không | Không | Có | Có |
-| Xem tất cả chat, phân công | Không | Không | Không | Có |
-| Tạo/sửa/ngừng sản phẩm, đổi giá | Không | Không | Không | Có |
-| Quản lý danh mục, nhân viên, banner, khuyến mãi | Không | Không | Không | Có |
-| Báo cáo, cài đặt, audit log | Không | Không | Không | Có |
-
-`*` Guest cart lưu trong localStorage trên trình duyệt; sau đăng nhập, SKU hợp lệ được gộp vào cart của Customer. Guest không thể checkout. Customer checkout gọi `checkout_cart()`; tổng tiền và tồn được tính/khóa ở database. Staff/Owner không được cart theo role mapping.
+`*` Guest cart lưu localStorage và gộp vào cart Database khi Customer đăng nhập. Nhân viên bán hàng chưa được `OWNER` phân công chi nhánh bị khóa toàn bộ thao tác nghiệp vụ chi nhánh.
 
 ## Routes đang được khai báo
 
-| Route | Bảo vệ |
-|---|---|
-| `/`, `/dang-nhap`, `/login`, `/dang-ky`, `/register`, `/quen-mat-khau`, `/forgot-password` | Công khai |
-| `/reset-password`, `/auth/callback` | Dựa trên session từ Supabase Auth |
-| `/account` | `account.access` |
-| `/account/profile` | `profile.view.own` |
-| `/account/orders`, `/account/orders/:id` | `order.view.own`; Customer gửi review sau đơn đã giao |
-| `/account/favorites` | `favorite.manage` |
-| `/account/messages` | `chat.send` |
-| `/account/addresses` | `customer.address.manage` |
-| `/management` | `management.access` |
-| `/management/products`, `/management/products/:id` | `product.view` |
-| `/management/categories` | `category.manage` |
-| `/management/inventory` | `inventory.view` |
-| `/management/orders`, `/management/orders/:id` | `order.manage` |
-| `/management/messages` | `chat.view.assigned` |
-| `/management/staff` | `staff.manage`; lời mời cần `staff.create` phía server |
-| `/management/banners`, `/management/promotions` | `banner.manage`, `promotion.manage` |
-| `/management/reports` | `report.revenue.view` |
-| `/management/settings` | `store.settings.manage` |
-| `/management/audit-logs` | `audit.view` |
+- Công khai & Auth: `/`, `/dang-nhap`, `/login`, `/dang-ky`, `/register`, `/quen-mat-khau`, `/forgot-password`, `/reset-password`, `/auth/callback`
+- Customer Account (`/account/*`): `account.access`, `profile.view.own`, `checkout.create`, `order.view.own`, `favorite.manage`, `chat.send`, `customer.address.manage`
+- Management (`/management/*`):
+  - `/management`: `management.access`
+  - `/management/branches`: `branch.manage` (`OWNER`)
+  - `/management/pos`: `pos.transaction.create` (`OWNER`, `BRANCH_MANAGER`, `SALES_STAFF` đã gán CN)
+  - `/management/approvals`: `approval.view` (lập/xem/duyệt phiếu POS & nhập kho theo phân quyền)
+  - `/management/inventory`: `inventory.view` (xem kho chi nhánh, nhập thẳng cho quản lý, đối soát tồn cũ cho `OWNER`)
+  - `/management/orders`, `/management/orders/:id`: `order.manage` (lọc theo chi nhánh)
+  - `/management/staff`: `staff.manage` (`OWNER` quản lý/phân công mọi nhân sự; `BRANCH_MANAGER` quản lý `SALES_STAFF` chi nhánh mình)
+  - `/management/reports`: `report.revenue.view` (`OWNER` toàn cửa hàng + từng chi nhánh; `BRANCH_MANAGER` chỉ chi nhánh mình)
+  - `/management/products`, `/management/categories`, `/management/messages`, `/management/banners`, `/management/promotions`, `/management/settings`, `/management/audit-logs`
 
-Route tài khoản có hồ sơ, địa chỉ, favorites, chat text, đơn hàng, checkout COD + mã giảm giá và review submission sau khi giao hàng. Route commerce quản trị có catalog/SKU, danh mục, inventory, orders, chat, Staff lifecycle, báo cáo doanh thu, public contact settings, banners, promotions và audit log. Product preview là dialog; chưa có product detail page. Unknown path có trang 404. Review moderation chưa có UI.
+## Edge Functions và Database RPC chính
 
-## API/service đã có
+- Edge Functions (`supabase/functions/`):
+  - `auth-context`: đọc context phiên đã xác minh qua `get_my_access_context()`.
+  - `login-with-identifier`: đăng nhập qua username hoặc email.
+  - `staff-invitations`: tạo/mời nhân sự nội bộ (`OWNER` tạo `BRANCH_MANAGER` / `SALES_STAFF` kèm chi nhánh; `BRANCH_MANAGER` chỉ tạo `SALES_STAFF` thuộc chi nhánh mình).
+  - `bootstrap-owner`: khởi tạo `OWNER` đầu tiên với khóa guard một lần.
+- RPC trọng tâm (`20261215000100_branches_rbac_approvals_reporting.sql`):
+  - Chi nhánh: `list_store_branches`, `create_store_branch`, `update_store_branch`, `set_store_branch_active`, `delete_or_deactivate_branch`
+  - Nhân sự: `list_store_staff_admin`, `assign_store_staff_branch_role`, `update_store_staff_profile`, `set_store_staff_active`, `list_store_staff`
+  - Kho & đối soát: `list_branch_inventory`, `allocate_legacy_inventory_to_branch`, `allocate_all_legacy_inventory_to_branch`, `direct_restock_branch_inventory`, `adjust_inventory`
+  - Đơn online & COD: `checkout_cart`, `update_order_status`, `record_cod_order_payment`
+  - Giao dịch tại quầy (POS): `list_pos_transactions`, `create_pos_transaction_draft`, `submit_pos_transaction`, `approve_pos_transaction`, `reject_pos_transaction`, `cancel_pos_transaction`
+  - Đề xuất nhập hàng: `list_stock_requests`, `create_stock_request_draft`, `submit_stock_request`, `approve_stock_request`, `reject_stock_request`, `cancel_stock_request`
+  - Báo cáo doanh thu hợp nhất: `get_store_revenue_report(_store_id, _from, _to, _branch_id)`
 
-### Supabase Auth (client)
+## Kiểm thử & Xác minh
 
-- `signUp(email,password,metadata)`: profile metadata chỉ dùng tên/điện thoại; database trigger vẫn cấp CUSTOMER.
-- `signInWithPassword`, Google OAuth, `resetPasswordForEmail`, `updateUser`, `signOut`, khôi phục session.
-- `rpc('get_my_access_context')`: nạp role/permissions từ dữ liệu database sau đăng nhập.
-- `profiles.update`: chỉ cột `full_name`, `phone` được cấp quyền update và chỉ policy hồ sơ của user hiện tại cho phép.
-- Storefront service đọc store/category/product/variant/image công khai qua RLS; image path dùng public URL của bucket `VITE_SUPABASE_PRODUCT_BUCKET` (mặc định `product-images`).
-- Customer favorite service đọc/thêm/xóa `favorites` theo phiên; trang favorites đọc catalog và cho bỏ lưu qua RLS.
-- Cart service lưu cart Guest trong localStorage; cart Customer dùng `add_cart_item()` và RLS. Sau đăng nhập, các SKU hợp lệ trong cart Guest được hợp nhất.
-- Commerce service quản lý category/product/SKU, đọc và điều chỉnh stock, đọc/cập nhật order, lưu address, checkout COD và tạo review. RPC/RLS xác minh store/user; review chỉ được insert cho mặt hàng trong order DELIVERED.
-- Management service mời/cập nhật/vô hiệu hóa Staff qua RPC có audit, đọc 100 audit events gần nhất, cập nhật contact settings và gọi report doanh thu đã xác minh permission ở database. Profit report chưa tính được vì chưa có cost price.
-- Banner/promotion management service CRUD đi qua RLS; homepage đọc banner đang hiệu lực. Checkout gửi code tới overload database, khóa row chương trình, áp dụng giới hạn theo người/lượt và lưu redemption; tổng tiền client không được dùng để tính discount.
-- Chat service tạo conversation, tải/gửi text, read marker, internal note, pin/assign/status; subscription Postgres Changes được dọn khi rời component. Cần bật/kiểm tra Realtime trên project Supabase trước khi dùng live.
-
-### Edge Functions
-
-| Endpoint | Bảo vệ | Tác dụng |
-|---|---|---|
-| `GET /functions/v1/auth-context` | JWT Supabase | Trả context của user đã xác thực |
-| `POST /functions/v1/login-with-identifier` | verify JWT tắt (endpoint đăng nhập), kiểm tra CORS | Tra cứu `profiles.username` phía server, đăng nhập qua Supabase Auth và trả session mà không lộ email |
-| `POST /functions/v1/staff-invitations` | JWT + `staff.create` + store scope | Tạo trực tiếp (khi có mật khẩu) hoặc gửi email mời tài khoản role STAFF phía server, ghi audit log |
-| `POST /functions/v1/bootstrap-owner` | `x-bootstrap-token` bí mật server, verify JWT tắt có chủ đích | Tạo store và mời Owner đầu tiên; guard database khóa yêu cầu cạnh tranh |
-
-### Database RPC commerce
-
-| RPC | Quyền kiểm tra | Tác dụng |
-|---|---|---|
-| `adjust_inventory(variant_id, delta, reason)` | `inventory.update` trong store của variant | Cập nhật tồn, ghi movement và audit log |
-| `add_cart_item(store_id, variant_id, quantity)` | `cart.manage` trong store | Tạo cart active và cộng dòng SKU |
-| `set_customer_address_default(address_id)` | `customer.address.manage` của chủ địa chỉ | Đặt địa chỉ mặc định thuộc tài khoản gọi |
-| `checkout_cart(cart_id, address_id, note)` | `order.create`, `checkout.create` | Tạo order từ giá database, khóa/trừ tồn, ghi lịch sử và làm trống cart |
-| `update_order_status(order_id, status, note)` | `order.manage` trong store | Kiểm tra state transition, ghi lịch sử/audit và trả tồn nếu hủy |
-| `create_customer_conversation(store_id, initial_message)` | `chat.send` | Tạo conversation, member và message đầu tiên |
-| `assign_conversation(conversation_id, staff_id)` | `chat.assign` | Chỉ gán Staff đang active thuộc cùng store |
-| `set_conversation_status(conversation_id, status)` | `chat.close` và quyền truy cập hội thoại | Mở/đóng conversation |
-| `list_store_staff(store_id)` | `staff.manage` trong store | Liệt kê Staff active để Owner phân công |
-| `list_store_staff_admin(store_id)` | `staff.manage` | Liệt kê Staff trong store cho Owner management UI |
-| `update_store_staff_profile(staff_id, name, phone)` | `staff.update` trong store của Staff | Sửa tên/điện thoại và ghi audit |
-| `set_store_staff_active(staff_id, active)` | `staff.update` để kích hoạt, `staff.disable` để vô hiệu hóa | Thu hồi/khôi phục quyền Staff và ghi audit |
-| `get_store_revenue_report(store_id, from, to)` | `report.revenue.view` | Doanh thu gộp theo ngày, tối đa 366 ngày; loại đơn hủy/hoàn tiền |
-| `update_store_settings(store_id, contact, address, announcement)` | `store.settings.manage` | Ghi contact settings và audit event |
-| `checkout_cart(cart_id, address_id, note, promotion_code)` | `order.create`, `checkout.create`; promotion code kiểm tra ở DB | Base checkout cộng với validate/redeem discount và cập nhật tổng đơn nguyên tử |
-| `set_conversation_pinned`, `set_message_pinned` | `chat.pin`, `chat.message.pin` | Ghim hội thoại/tin nhắn qua kiểm tra quyền |
-
-Các RPC đã được cấp execute cho authenticated và tự kiểm tra quyền/phạm vi dữ liệu. Frontend commerce/chat gọi các RPC tương ứng khi Supabase được cấu hình. Những endpoint REST `/api/*` chưa được tạo; Supabase Auth SDK, Data API có RLS, PostgreSQL RPC và Edge Functions là server interface hiện tại.
-
-Lời mời Staff/Owner cần SMTP/email được cấu hình trong Supabase. Bootstrap guard tự mở lại sau 15 phút nếu bị treo và chưa có Owner; sau khi đã có Owner, endpoint từ chối các lần gọi sau.
-
-## Bảo mật và vận hành
-
-- RLS bật cho bảng auth/RBAC/audit và các bảng commerce trong ba migration. Profile chỉ đọc/sửa của chính user; không cấp quyền trực tiếp để sửa role.
-- Không lấy quyền từ `user_metadata`, query string, localStorage hoặc form gửi lên.
-- `staff-invitations` lấy bearer JWT, gọi `auth.getUser`, đọc role/permission bằng RPC rồi mới dùng service role.
-- `bootstrap-owner` yêu cầu secret ngẫu nhiên tối thiểu 32 ký tự và kiểm tra guard trong PostgreSQL.
-- Audit log không ghi mật khẩu, token, service key hay bootstrap secret.
-- Refresh context định kỳ và khi tab quay lại để giảm thời gian giữ quyền cũ sau khi tài khoản bị disable.
-- Migration bật RLS cho commerce và đăng ký một số bảng chat vào publication `supabase_realtime` nếu publication tồn tại; cần `supabase db push`, bật/kiểm tra Realtime và xác nhận chính sách channel trên project thật.
-- Review submission đã có UI/RLS; moderation UI, upload Storage/attachments, thanh toán online và notifications chưa hoàn thiện. Báo cáo chỉ có doanh thu gộp đơn đã giao; không có cost price/profit report.
-- Đơn hàng, tồn kho, reviews, RLS/RPC và realtime chưa được kiểm thử tích hợp trên Supabase thật.
-
-## Kiểm thử
-
-Unit tests chạy bằng `cd frontend; npm test`. Chúng kiểm tra permission helper, role helper, redirect cùng origin và validate auth form. Chưa chạy test migration SQL, Supabase live, PostgreSQL/RLS/RPC, SMTP hoặc Google OAuth vì chưa có project/credentials; làm theo checklist trong [README](../../README.md#ki%E1%BB%83m-tra-tr%C6%B0%E1%BB%9Bc-khi-v%E1%BA%ADn-h%C3%A0nh).
+- Unit tests: `npm test` ở thư mục gốc (`frontend/tests/`, `backend/tests/`), bao gồm `rbac-branches.test.js`.
+- Production build: `npm run build` ở thư mục gốc.
+- API/RLS/RPC live integration checks đã chạy trực tiếp trên project Supabase `tclothes` (xác minh leo thang quyền, cô lập chéo chi nhánh, tự duyệt, duyệt trùng đồng thời, biến động tồn kho, đối soát tồn cũ, checkout COD và tổng hợp doanh thu).

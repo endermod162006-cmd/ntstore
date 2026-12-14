@@ -18,14 +18,14 @@ ntstore/
 │   │   ├── auth/                     # AuthProvider, quyền tập trung, route guards
 │   │   ├── components/               # Biểu mẫu xác thực, BrandMark và image-studio modal dùng lại được
 │   │   ├── data/                     # Danh mục cố định 105 loại sản phẩm (categories.js) và dữ liệu minh họa storefront
-│   │   ├── layouts/                  # AccountLayout và ManagementLayout
-│   │   ├── pages/                    # Auth, commerce, chat, account và management screens
+│   │   ├── layouts/                  # AccountLayout và ManagementLayout (hiển thị chi nhánh phụ trách)
+│   │   ├── pages/                    # Auth, BranchOperationsPages (chi nhánh/POS/duyệt/báo cáo), CommercePages, WorkspacePages, ChatPage
 │   │   ├── services/                 # Supabase auth, storefront, cart, commerce, chat, management và imageProcessingService
 │   │   ├── styles/                   # Token màu, storefront, auth và workspace
-│   │   ├── utils/                    # Validate biểu mẫu, mã sản phẩm/SKU và phân tích ảnh
+│   │   ├── utils/                    # Validate biểu mẫu (kèm role/chi nhánh), mã sản phẩm/SKU và phân tích ảnh
 │   │   ├── App.jsx                   # React Router và route theo permission
 │   │   └── main.jsx                  # BrowserRouter, AuthProvider và stylesheet
-│   ├── tests/                        # Unit test quyền, danh mục cố định, redirect, validate, mã sản phẩm và studio ảnh
+│   ├── tests/                        # Unit test quyền, RBAC/chi nhánh, danh mục cố định, redirect, validate, mã sản phẩm và studio ảnh
 │   ├── .env.example                  # Biến Vite mẫu, không chứa khóa thật
 │   ├── package.json
 │   ├── vercel.json                   # Rewrite để tải lại các client-side route
@@ -37,7 +37,8 @@ ntstore/
 │   │   ├── _shared/http.ts           # CORS và phản hồi HTTP dùng chung
 │   │   ├── auth-context/             # Endpoint đọc ngữ cảnh phiên đã xác minh
 │   │   ├── bootstrap-owner/          # Khởi tạo Owner đầu tiên, dùng secret server
-│   │   └── staff-invitations/        # Mời Staff, kiểm tra quyền ở server
+│   │   ├── login-with-identifier/    # Đăng nhập bằng username hoặc email qua server
+│   │   └── staff-invitations/        # Tạo/mời BRANCH_MANAGER và SALES_STAFF kiểm tra phân cấp & chi nhánh ở server
 │   ├── migrations/
 │   │   ├── 20261207000100_auth_rbac_foundation.sql # Auth, RBAC, store, audit
 │   │   ├── 20261207000200_commerce_schema_and_rls.sql # Catalog, cart, orders, stock, chat
@@ -47,12 +48,15 @@ ntstore/
 │   │   ├── 20261208000300_grant_service_role_access.sql # Service role grants
 │   │   ├── 20261209000100_product_code_support.sql # Product code column & constraints
 │   │   ├── 20261209000200_storage_product_images_rls.sql # Storage RLS for product-images
-│   │   └── 20261214000100_fixed_category_taxonomy.sql # Cây danh mục cố định 4 -> 23 -> 105 loại sản phẩm
+│   │   ├── 20261214000100_fixed_category_taxonomy.sql # Cây danh mục cố định 4 -> 23 -> 105 loại sản phẩm
+│   │   ├── 20261214000200_disable_email_confirmation_requirements.sql # Tắt xác thực email cho đăng nhập trực tiếp / OAuth
+│   │   ├── 20261215000100_branches_rbac_approvals_reporting.sql # Chi nhánh HN/HCM, RBAC 3 cấp, đối soát kho cũ, POS/nhập hàng chờ duyệt, báo cáo hợp nhất
+│   │   └── 20261215000200_service_role_table_grants.sql # Grant đầy đủ bảng/sequence mới cho postgres và service_role
 │   └── config.toml
-├── tests/                            # Dành cho integration/security/e2e; chưa có test live
+├── tests/                            # Dành cho integration/security/e2e
 ├── .env.example                      # Ghi chú về biến môi trường frontend
 ├── .gitignore
-├── AGENTS.md                         # Điểm đọc đầu tiên: sơ đồ và quy trình cho AI
+├── AGENTS.md                         # Điểm đọc đầu tiên bắt buộc trước mọi lệnh: sơ đồ và quy trình cho AI
 ├── AGENT.md                          # Quy tắc chi tiết cho AI/lập trình viên
 ├── README.md
 └── vercel.json                       # Chỉ giữ cấu hình gốc; Vercel Root Directory là frontend
@@ -63,14 +67,14 @@ ntstore/
 | Phần | Hiện trạng |
 |---|---|
 | Storefront | Khi Supabase cấu hình, trang chủ đọc sản phẩm/danh mục/ảnh từ database; catalog mẫu chỉ dùng development chưa cấu hình |
-| Authentication | Có luồng email/mật khẩu, xác minh email qua Supabase Auth, Google OAuth, khôi phục/đặt lại mật khẩu và session |
-| RBAC | Có role/permission seed, context server, protected routes và RLS cho hồ sơ/role/audit log |
-| Owner/Staff | Có Edge Function bootstrap Owner và mời Staff; chỉ hoạt động sau khi cấu hình Supabase, SMTP và secrets |
-| Commerce database | Có schema/RLS cho catalog, variants/images, tồn kho, cart, địa chỉ, orders, favorites, reviews, chat, banners, promotions và cài đặt công khai; RPC checkout hỗ trợ discount, staff management, audit và doanh thu |
-| Storefront data | Catalog/danh mục/ảnh, banner active và favorites dùng Supabase khi cấu hình; guest cart local, Customer cart database, dialog sản phẩm; chưa có trang chi tiết sản phẩm riêng |
-| Account UI | Hồ sơ, địa chỉ, đơn hàng, checkout COD, favorites và chat text đã có màn/service; chưa xác minh trên Supabase live |
-| Management UI | Sản phẩm/SKU, danh mục, inventory, orders, chat, banner/promotion, Staff lifecycle, report doanh thu, cài đặt liên hệ và audit log có UI/service; review moderation chưa có |
-| Storage, realtime, payment | Chat text dùng subscription Realtime trong client; publication do migration đăng ký. Đã có Studio upload/xử lý ảnh sản phẩm (`backend/` + migration `20261209000200_storage_product_images_rls.sql`); cần `supabase db push` cho Storage RLS và triển khai `backend/` khi lên production. Upload tệp chat, thanh toán online và notifications chưa hoàn thiện |
-| Deploy | Frontend có website Vercel production theo README; cần đối chiếu deployment SHA, trạng thái Supabase và từng luồng live sau mỗi thay đổi |
+| Authentication | Có luồng email/username/mật khẩu, Google OAuth, khôi phục/đặt lại mật khẩu và session |
+| RBAC & Branches | Phân cấp `OWNER → BRANCH_MANAGER → SALES_STAFF`, `CUSTOMER`, Guest; bảng `branches` (`Hà Nội`, `TP. Hồ Chí Minh`) và chuyển đổi an toàn vai trò `STAFF` cũ |
+| Nhân sự & Phân công | Edge Function `staff-invitations` + RPC phân công vai trò/chi nhánh; `BRANCH_MANAGER` chỉ quản lý `SALES_STAFF` cùng chi nhánh |
+| Tồn kho & Đối soát | Tồn kho tách theo chi nhánh (`branch_inventory_stock`), đối soát tồn kho cũ qua `legacy_inventory_reconciliation` không nhân đôi; `checkout_cart` gắn chi nhánh và trừ đúng tồn chi nhánh |
+| Giao dịch quầy & Phê duyệt | Tách biệt `pos_transactions` và `stock_requests` với quy trình `DRAFT → PENDING_APPROVAL → APPROVED/REJECTED/CANCELLED → COMPLETED`, cấm tự duyệt & duyệt đồng thời; `BRANCH_MANAGER` nhập thẳng có nhật ký |
+| Báo cáo doanh thu | `get_store_revenue_report` là nguồn số liệu duy nhất (múi giờ `Asia/Ho_Chi_Minh`), tổng hợp đơn online + POS hoàn tất, không tính trùng lịch sử, không hiển thị lợi nhuận khi thiếu COGS |
+| Account & Management UI | Đã nối UI cho chi nhánh, bán tại quầy, hàng chờ duyệt, tồn kho, đơn online, sản phẩm, nhân sự, báo cáo, cài đặt, chat text, địa chỉ, checkout COD |
+| Storage, realtime, payment | Studio upload/xử lý ảnh (`backend/` + bucket `product-images`). Chat dùng Realtime. Thanh toán ngân hàng tự động chưa triển khai |
+| Deploy | Frontend trên Vercel production; migration & Edge Functions đã đẩy lên Supabase `tclothes` (đối chiếu deployment SHA sau mỗi lần push `main`) |
 
 `supabase/migrations/` là nguồn schema; `database/` không chứa migration đang dùng. `backend/` cung cấp image API chạy riêng. Trạng thái áp dụng mỗi migration trên project Supabase phải được kiểm tra trực tiếp; không coi route/UI là bằng chứng migration đã triển khai.

@@ -184,45 +184,25 @@ export async function createProductVariant(productId, values) {
   if (error) throw error
 }
 
-export async function listInventory(storeId) {
-  const api = client()
-  const [{ data: stocks, error: stockError }, { data: movements, error: movementError }] = await Promise.all([
-    api.from('inventory_stock').select('variant_id, store_id, quantity, updated_at').eq('store_id', storeId),
-    api.from('inventory_movements').select('id, variant_id, actor_id, delta, reason, reference_id, created_at')
-      .eq('store_id', storeId).order('created_at', { ascending: false }).limit(30),
-  ])
-  if (stockError) throw stockError
-  if (movementError) throw movementError
-  const variantIds = [...new Set([...(stocks || []).map((row) => row.variant_id), ...(movements || []).map((row) => row.variant_id)])]
-  let variants = []
-  let products = []
-  if (variantIds.length) {
-    const { data, error } = await api.from('product_variants').select('id, product_id, sku, attributes').in('id', variantIds)
-    if (error) throw error
-    variants = data || []
-    const productIds = [...new Set(variants.map((row) => row.product_id))]
-    if (productIds.length) {
-      const result = await api.from('products').select('id, name').in('id', productIds)
-      if (result.error) throw result.error
-      products = result.data || []
-    }
-  }
-  const variantById = new Map(variants.map((row) => [row.id, row]))
-  const productById = new Map(products.map((row) => [row.id, row]))
+export async function listInventory(storeId, branchId = null) {
+  const { data, error } = await client().rpc('list_branch_inventory', {
+    _store_id: storeId,
+    _branch_id: branchId || null,
+  })
+  if (error) throw error
   return {
-    stocks: (stocks || []).map((row) => {
-      const variant = variantById.get(row.variant_id)
-      return { ...row, sku: variant?.sku || '', attributes: variant?.attributes || {}, productName: productById.get(variant?.product_id)?.name || 'Sản phẩm' }
-    }),
-    movements: (movements || []).map((row) => ({ ...row, sku: variantById.get(row.variant_id)?.sku || '' })),
+    stocks: data?.stocks || [],
+    movements: data?.movements || [],
+    legacyUnallocated: data?.legacy_unallocated || [],
   }
 }
 
-export async function adjustInventory(variantId, delta, reason) {
+export async function adjustInventory(variantId, delta, reason, branchId = null) {
   const { data, error } = await client().rpc('adjust_inventory', {
     _variant_id: variantId,
     _delta: Number(delta),
     _reason: reason,
+    _branch_id: branchId || null,
   })
   if (error) throw error
   return data
@@ -231,9 +211,17 @@ export async function adjustInventory(variantId, delta, reason) {
 export async function listOrders(reviewingCustomerId = null) {
   const api = client()
   const { data: orders, error } = await api.from('orders')
-    .select('id, store_id, customer_id, status, payment_status, payment_method, subtotal, shipping_fee, total, shipping_address, customer_note, created_at')
+    .select('id, store_id, branch_id, customer_id, status, payment_status, payment_method, subtotal, discount_amount, shipping_fee, total, shipping_address, customer_note, created_at, delivered_at, cancelled_at, paid_at')
     .order('created_at', { ascending: false })
   if (error) throw error
+  const branchIds = [...new Set((orders || []).map((item) => item.branch_id).filter(Boolean))]
+  let branchById = new Map()
+  if (branchIds.length) {
+    const branchResult = await api.from('branches').select('id, code, name').in('id', branchIds)
+    if (!branchResult.error) {
+      branchById = new Map((branchResult.data || []).map((row) => [row.id, row]))
+    }
+  }
   const ids = (orders || []).map((item) => item.id)
   let items = []
   if (ids.length) {
@@ -258,8 +246,17 @@ export async function listOrders(reviewingCustomerId = null) {
   }
   return (orders || []).map((order) => ({
     ...order,
+    branch: order.branch_id ? (branchById.get(order.branch_id) || null) : null,
     items: (byOrder.get(order.id) || []).map((item) => ({ ...item, alreadyReviewed: reviewedProducts.has(item.product_id) })),
   }))
+}
+
+export async function recordCodOrderPayment(orderId, note = '') {
+  const { error } = await client().rpc('record_cod_order_payment', {
+    _order_id: orderId,
+    _note: note,
+  })
+  if (error) throw error
 }
 
 export async function createProductReview(userId, item, rating, content) {

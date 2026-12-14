@@ -1,49 +1,46 @@
 # AGENT.md — Bối cảnh và quy tắc xây dựng T-clothes
 
-Đọc `AGENTS.md` trước mọi công việc, sau đó đọc `README.md`, `PROJECT_STRUCTURE.md` và tài liệu liên quan trước khi sửa repository. `AGENTS.md` là sơ đồ đọc nhanh và quy trình khởi động, kiểm tra, commit, merge, xác minh Vercel; các quy tắc ở đó áp dụng cho mọi prompt giao việc trong repo. Nội dung bên dưới phân biệt rõ mã nguồn hiện có với module đang ở trạng thái kế hoạch; nếu mô tả trạng thái cũ khác mã nguồn/live, kiểm tra lại nguồn sở hữu.
+**Bắt buộc trước mọi lệnh:** Trước khi chạy bất kỳ lệnh nào hoặc sửa bất kỳ tệp nào trong repository, luôn đọc `AGENTS.md` và `AGENT.md` trước tiên, sau đó đọc `README.md`, `PROJECT_STRUCTURE.md` và tài liệu liên quan. `AGENTS.md` là sơ đồ đọc nhanh và quy trình khởi động, kiểm tra, commit, merge, xác minh Vercel; các quy tắc ở đó áp dụng cho mọi prompt giao việc trong repo. Nội dung bên dưới phân biệt rõ mã nguồn hiện có với giới hạn vận hành thực tế.
 
 ## 1. Tổng quan nhanh
 
-T-clothes là một đồ án thương mại điện tử thời trang cho cả gia đình. Repository dùng **một frontend React/Vite** cho storefront, tài khoản và khu vực quản trị. Mục tiêu nghiệp vụ gồm catalog, cart, checkout, đơn hàng, tồn kho, phân quyền, nhân viên và chat.
+T-clothes là một đồ án thương mại điện tử thời trang cho cả gia đình. Repository dùng **một frontend React/Vite** cho storefront, tài khoản và khu vực quản trị theo mô hình đa chi nhánh (`OWNER` → `BRANCH_MANAGER` → `SALES_STAFF`, cùng `CUSTOMER` và Guest).
 
 ### Đã có trong mã nguồn
 
-- Storefront React + Vite, CSS Variables, Lucide React; catalog dùng Supabase khi cấu hình và chỉ dùng mẫu trong development chưa cấu hình.
-- React Router với AuthProvider, luồng email/mật khẩu, Google OAuth, khôi phục/reset password, callback và session.
-- Supabase Auth + PostgreSQL RBAC/RLS migration tại `supabase/migrations/`.
-- Commerce schema/RLS cho catalog, cart, địa chỉ, order, inventory, favorites, reviews và chat; RPC cho checkout, tồn kho, chuyển trạng thái đơn và thao tác hội thoại.
-- Storefront service đọc catalog, Customer favorites và Guest/Customer cart; checkout tạo đơn COD khi Supabase sẵn sàng.
-- UI nghiệp vụ cho quản lý sản phẩm/SKU, danh mục, tồn kho, đơn hàng, banner/promotion, nhân viên, báo cáo doanh thu, cài đặt liên hệ, nhật ký, địa chỉ, favorites/reviews và chat text đã được nối với service/database; storefront dùng banner hoạt động và checkout xác minh mã giảm giá ở database.
-- `PermissionGate`, `ProtectedRoute`, AccountLayout, ManagementLayout và route kiểm tra permission.
-- Function mời Staff có xác minh JWT, permission và store scope; function khởi tạo Owner có secret riêng và database guard.
-- Customer tự cập nhật họ tên/số điện thoại qua policy giới hạn cột; form mời Staff chỉ dành cho Owner.
+- Storefront React + Vite, CSS Variables, Lucide React; catalog và chi nhánh đọc từ Supabase khi cấu hình và dùng mẫu chỉ trong development chưa cấu hình.
+- React Router với `AuthProvider`, luồng email/mật khẩu, Google OAuth, khôi phục/reset password, callback và session.
+- Supabase Auth + PostgreSQL RBAC/RLS/RPC phân cấp: `OWNER` (toàn cửa hàng & chi nhánh) → `BRANCH_MANAGER` (chỉ chi nhánh được gán) → `SALES_STAFF` (chỉ chi nhánh được gán), `CUSTOMER`, Guest.
+- Hệ thống chi nhánh `branches` thuộc `stores` (tạo sẵn idempotent `"Hà Nội"` [`HN`] và `"TP. Hồ Chí Minh"` [`HCM`]), giới hạn dữ liệu ở phía database (`has_branch_permission`, RLS, RPC), ngừng hoạt động bảo toàn lịch sử.
+- Tồn kho chi nhánh (`branch_inventory_stock`, `branch_inventory_movements`) + đối soát tồn kho cũ (`legacy_inventory_reconciliation`) giữ nguyên tổng tồn không nhân đôi; `checkout_cart` gán chi nhánh xử lý và trừ đúng tồn kho chi nhánh khi đặt đơn COD.
+- Luồng giao dịch tại quầy / ghi nhận thanh toán (`pos_transactions`) tách biệt hoàn toàn với checkout online (`orders`), cùng luồng đề xuất nhập hàng (`stock_requests`): trạng thái `DRAFT → PENDING_APPROVAL → APPROVED/REJECTED/CANCELLED → COMPLETED`, lưu lịch sử thay đổi, người tạo/duyệt, lý do từ chối, khóa nguyên tử chống tự duyệt và duyệt trùng; `BRANCH_MANAGER` nhập hàng trực tiếp có audit log.
+- Báo cáo doanh thu hợp nhất `get_store_revenue_report` (múi giờ `Asia/Ho_Chi_Minh`, một nguồn số liệu duy nhất, không nhân bản theo lịch sử trạng thái; lọc ngày & chi nhánh; không hiển thị lợi nhuận khi chưa có giá vốn).
+- UI nghiệp vụ đầy đủ tại `BranchOperationsPages.jsx`, `CommercePages.jsx`, `WorkspacePages.jsx`, `ChatPage.jsx`.
 
-### Chưa hoàn thiện hoặc chưa có dịch vụ live
+### Chưa hoàn thiện hoặc giới hạn phạm vi
 
-- Frontend đã có website Vercel production theo `README.md`; Supabase project đang được sử dụng. Trạng thái áp dụng từng migration, Google OAuth, SMTP, Edge Function secrets và Storage trên môi trường live phải kiểm tra lại trước khi khẳng định.
-- Review submission có UI khi đơn đã giao; moderation UI chưa có. Upload ảnh/tệp, payments và notifications chưa hoàn thiện. Báo cáo mới tổng hợp doanh thu gộp; chưa có cost price để tính lợi nhuận.
-- Chat text/realtime và các trang commerce chưa có bằng chứng kiểm thử tích hợp hai phiên trên Supabase live trong tài liệu; không khẳng định hoạt động production trước khi chạy checklist.
-- Dashboard hiện hiển thị role/permission/store context, chưa phải dashboard số liệu bán hàng.
+- Thanh toán ngân hàng tự động / ví điện tử thật chưa tích hợp; thanh toán online giữ ở mức COD và giao dịch tại quầy chỉ là **ghi nhận thanh toán thủ công sau duyệt**, không giả lập giao dịch ngân hàng đã thu tiền.
+- Báo cáo không hiển thị lợi nhuận do chưa lưu giá vốn (COGS) và chi phí vận hành.
+- Review submission có UI khi đơn đã giao; moderation UI và thông báo realtime đơn hàng/duyệt chưa mở rộng. Image API `backend/` cần triển khai riêng khi lên production.
 
-Không nói một chức năng “đang hoạt động” chỉ vì đã có route, permission code, mock data hoặc schema dự kiến. Báo cụ thể điều đã chạy và chưa chạy.
+Không nói một chức năng “đang hoạt động trên production” chỉ vì đã có code; phải đối chiếu deployment SHA và kiểm tra trực tiếp dịch vụ tương ứng.
 
 ## 2. Cây thư mục thực tế
 
-- `frontend/src/App.jsx`: route public, account và management.
-- `frontend/src/auth/`: AuthProvider, permission constants/helpers, gates và protected route.
+- `frontend/src/App.jsx`: route public, account và management (bao gồm `/management/branches`, `/management/pos`, `/management/approvals`).
+- `frontend/src/auth/`: AuthProvider (kèm `branchId`, `branchName`, `needsBranchAssignment`), permission constants/helpers, gates và protected route.
 - `frontend/src/components/`: AuthPage, AuthField, BrandMark.
-- `frontend/src/data/`: sản phẩm minh họa; không coi là dữ liệu production.
-- `frontend/src/layouts/`: AccountLayout, ManagementLayout.
-- `frontend/src/pages/WorkspacePages.jsx`: dashboard, hồ sơ, lời mời Staff và router dispatch module.
-- `frontend/src/pages/CommercePages.jsx`, `ChatPage.jsx`: UI commerce/account và hội thoại text.
-- `frontend/src/services/`: Supabase client, auth, catalog, favorites, cart, commerce, chat và management service.
-- `frontend/src/styles/tokens.css`: token dùng chung; `COLOR_SYSTEM.md` là quy chuẩn màu.
-- `frontend/tests/`: unit test permission, redirect và validate.
-- `supabase/migrations/`: nguồn migration đang dùng; không nhân bản migration sang `database/`.
-- `supabase/migrations/20261207000200_commerce_schema_and_rls.sql`: schema/RLS commerce và RPC; cần kiểm thử bằng Supabase/PostgreSQL trước khi dùng production.
-- `supabase/migrations/20261207000300_store_operations.sql`: Staff lifecycle, settings, banner/promotion và revenue RPC; cần kiểm thử trên PostgreSQL/Supabase trước production.
-- `supabase/functions/`: endpoint Edge Function cần quyền server.
-- `docs/architecture/`, `docs/deployment/`: kiến trúc RBAC và hướng dẫn Supabase/Vercel.
+- `frontend/src/data/`: danh mục cố định 105 loại sản phẩm (`categories.js`) và sản phẩm minh họa; không coi là dữ liệu production.
+- `frontend/src/layouts/`: AccountLayout, ManagementLayout (hiển thị chi nhánh và cảnh báo nếu chưa phân công chi nhánh).
+- `frontend/src/pages/BranchOperationsPages.jsx`: quản lý chi nhánh, bán tại quầy (POS), hàng chờ duyệt, phiếu nhập và báo cáo doanh thu hợp nhất.
+- `frontend/src/pages/WorkspacePages.jsx`: dashboard, hồ sơ, quản lý/phân công nhân sự theo chi nhánh và router dispatch module.
+- `frontend/src/pages/CommercePages.jsx`, `ChatPage.jsx`: tồn kho chi nhánh & đối soát tồn cũ, đơn hàng gắn chi nhánh, checkout COD chọn/tự gán chi nhánh, catalog và chat text.
+- `frontend/src/services/`: Supabase client, auth, storefront, cart, commerce, chat, management (`branches`, `POS`, `stock_requests`, `revenue`).
+- `frontend/src/styles/`: `tokens.css`, `workspace.css` và các stylesheet storefront/auth; `COLOR_SYSTEM.md` là quy chuẩn màu.
+- `frontend/tests/`: unit test (`auth-access.test.js`, `rbac-branches.test.js`, `fixed-categories.test.js`, `demo-catalog.test.js`, `image-studio.test.js`, `product-code.test.js`).
+- `supabase/migrations/`: nguồn schema duy nhất (`20261207000100` → `20261215000200`).
+- `supabase/functions/`: endpoint Edge Function (`auth-context`, `login-with-identifier`, `staff-invitations`, `bootstrap-owner`).
+- `docs/architecture/`, `docs/deployment/`: kiến trúc RBAC/chi nhánh/phê duyệt và hướng dẫn Supabase/Vercel.
 - `PROJECT_STRUCTURE.md`: cây chi tiết và trạng thái module.
 
 Chỉ tạo thư mục/module khi có mã nguồn hoặc nhu cầu cụ thể; tránh `.gitkeep`/placeholder thừa.
@@ -61,39 +58,40 @@ Chỉ tạo thư mục/module khi có mã nguồn hoặc nhu cầu cụ thể; t
 
 Các role:
 
-- `CUSTOMER`: đăng ký công khai, chỉ dùng các quyền mua sắm/tài khoản được seed rõ.
-- `STAFF`: được Owner mời; quyền thao tác tồn kho, đơn hàng, chat được phân công.
-- `OWNER`: quyền quản lý cửa hàng được khai báo riêng.
+- `CUSTOMER`: đăng ký công khai và Google OAuth mặc định; chỉ dùng các quyền mua sắm/tài khoản được seed rõ (`store_id = null, branch_id = null`).
+- `SALES_STAFF`: nhân viên bán hàng gắn `store_id` và `branch_id` được phân công (nhân viên cũ chuyển đổi không gán bừa chi nhánh, bị khóa thao tác nghiệp vụ chi nhánh cho tới khi `OWNER` phân công). Được xem tồn kho chi nhánh, xử lý đơn online thuộc chi nhánh, trả lời chat, tạo nháp/gửi duyệt yêu cầu ghi nhận thanh toán tại quầy và yêu cầu nhập hàng; bị cấm tự duyệt hoặc chỉnh tồn kho trực tiếp.
+- `BRANCH_MANAGER`: quản lý duy nhất chi nhánh được gán (`branch_id NOT NULL`). Được tạo/sửa/khóa `SALES_STAFF` thuộc chi nhánh đó, duyệt/từ chối giao dịch & phiếu nhập hàng của nhân viên (bị cấm tự duyệt), nhập hàng trực tiếp có audit log và xem báo cáo doanh thu chi nhánh mình. Không được tạo/sửa `OWNER` hoặc `BRANCH_MANAGER` khác, không được quản lý chi nhánh và không thể truy cập dữ liệu chi nhánh khác.
+- `OWNER`: quản lý toàn bộ cửa hàng và mọi chi nhánh (`branch_id = null`). Được thêm/sửa/ngừng hoạt động chi nhánh, phân công vai trò/chi nhánh nhân sự, đối soát tồn kho cũ, duyệt giao dịch, xem báo cáo hợp nhất toàn cửa hàng & so sánh từng chi nhánh, cấu hình catalog/banner/promotion/cài đặt/audit logs.
 - Guest là trạng thái chưa đăng nhập, không lưu vào bảng role.
 
 Quy tắc bắt buộc:
 
 1. Permission code khai báo tập trung ở `frontend/src/auth/permissions.js` và mapping có thẩm quyền trong migration/RPC. Không rải string quyền tùy ý.
-2. Frontend chỉ dùng permissions nhận từ `get_my_access_context()` để dựng menu và guard. Không coi localStorage, metadata hoặc state client là nguồn cấp quyền.
-3. Mỗi route/chức năng được bảo vệ bằng permission cụ thể; mặc định từ chối khi thiếu permission.
-4. Mọi thao tác đặc quyền xác minh JWT, role, permission và `store_id` ở server/database. Không tin `userId`, `role`, `storeId`, giá hoặc số lượng do client gửi.
-5. RLS áp dụng cho dữ liệu sở hữu bởi user/store. Không dùng service-role key trong trình duyệt; Edge Function chỉ nhận secret qua server environment.
-6. Đăng ký public chỉ cấp `CUSTOMER` từ trigger database. Không thêm role selector. Không mở API public tự nâng thành Staff/Owner.
-7. Staff được mời qua `staff-invitations`; Owner đầu tiên qua `bootstrap-owner`. Không sửa role qua form/browser Data API.
+2. Frontend chỉ dùng permissions và thông tin chi nhánh nhận từ `get_my_access_context()` để dựng menu và guard. Không coi localStorage, metadata hoặc state client là nguồn cấp quyền.
+3. Mỗi route/chức năng được bảo vệ bằng permission cụ thể; mặc định từ chối khi thiếu permission hoặc thiếu chi nhánh hợp lệ.
+4. Mọi thao tác đặc quyền xác minh JWT, role, permission, `store_id` và `branch_id` ở server/database (`has_permission`, `has_branch_permission`, `is_store_owner`, `my_branch_id`). Không tin `userId`, `role`, `storeId`, `branchId`, giá hoặc số lượng do client gửi.
+5. RLS áp dụng cho dữ liệu sở hữu bởi user/store/branch; các bảng `branch_inventory_stock`, `pos_transactions`, `stock_requests` thu hồi DML trực tiếp và chỉ cho mutate qua `SECURITY DEFINER` RPC nguyên tử (`FOR UPDATE`). Không dùng service-role key trong trình duyệt; Edge Function chỉ nhận secret qua server environment.
+6. Đăng ký public và Google OAuth chỉ cấp `CUSTOMER` từ trigger database (`handle_new_auth_user`). Không thêm role selector công khai hoặc tin `user_metadata`.
+7. Nhân sự nội bộ (`BRANCH_MANAGER` / `SALES_STAFF`) được tạo/mời qua `staff-invitations` với kiểm tra cấp bậc và chi nhánh ở server; `OWNER` đầu tiên qua `bootstrap-owner`.
 8. Không để Owner mặc nhiên kế thừa quyền Customer; mapping mỗi role được seed tường minh.
 9. Field cần giới hạn phải bảo vệ ở DB bằng column grant, RLS hoặc function trigger/RPC; chỉ ẩn input không đủ.
-10. Log audit không ghi mật khẩu, bearer token, OAuth secret, service key hoặc bootstrap secret.
+10. Log audit và `pos_transaction_history` / `stock_request_history` không ghi mật khẩu, bearer token, OAuth secret, service key hoặc bootstrap secret.
 
 ## 5. Ma trận chức năng đích
 
-| Chức năng | Guest | Customer | Staff | Owner |
-|---|:---:|:---:|:---:|:---:|
-| Xem/tìm sản phẩm | Có | Có | Có | Có |
-| Cart | Có | Có | Không | Không |
-| Đặt hàng/checkout/favorites/review/chat gửi | Không | Có | Không | Không |
-| Xem tồn kho/xử lý đơn | Không | Không | Có | Có |
-| Trả lời/ghim chat, internal note | Không | Không | Có | Có |
-| Chat theo phân công | Không | Không | Có | Có |
-| Xem tất cả/phân công chat | Không | Không | Không | Có |
-| CRUD sản phẩm/giá/danh mục/banner/promotion | Không | Không | Không | Có |
-| Mời/quản lý Staff, báo cáo, settings, audit | Không | Không | Không | Có |
+| Chức năng | Guest | Customer | Sales Staff | Branch Manager | Owner |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Xem/tìm sản phẩm công khai | Có | Có | Có | Có | Có |
+| Cart | Có | Có | Không | Không | Không |
+| Checkout COD / favorites / review / chat gửi | Không | Có | Không | Không | Không |
+| Xem tồn kho / xử lý đơn online | Không | Không | Chi nhánh mình | Chi nhánh mình | Toàn cửa hàng |
+| Lập nháp & gửi duyệt thanh toán quầy / nhập hàng | Không | Không | Chi nhánh mình | Chi nhánh mình | Có |
+| Duyệt/từ chối yêu cầu (chống tự duyệt) & nhập thẳng | Không | Không | Không | Chi nhánh mình | Toàn cửa hàng |
+| Tạo & quản lý nhân sự | Không | Không | Không | `SALES_STAFF` cùng CN | Toàn cửa hàng |
+| Báo cáo doanh thu hợp nhất & so sánh chi nhánh | Không | Không | Không | Chi nhánh mình | Toàn cửa hàng |
+| Quản lý chi nhánh, đối soát tồn cũ, catalog, banner, settings, audit | Không | Không | Không | Không | Có |
 
-Ma trận là đặc tả nghiệp vụ; chỉ các quyền có mapping/RLS/service đã triển khai mới được bật. Commerce UI/service đã nối catalog/SKU, inventory, orders, address, COD checkout, favorites, eligible reviews và chat text. Migration/RLS và các luồng này chưa qua kiểm thử Supabase live; các giới hạn liệt kê tại mục 1 vẫn phải được giữ chính xác.
+Ma trận phản ánh đầy đủ cấu hình role/RLS/RPC và Edge Function hiện tại sau các migration tới `20261215000200`. Thanh toán ngân hàng trực tuyến và báo cáo lợi nhuận (COGS) chưa triển khai.
 
 ## 6. Bảo mật và xác thực
 

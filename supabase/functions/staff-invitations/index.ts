@@ -30,11 +30,24 @@ Deno.serve(async (request) => {
   if (accessError || !access || access.account_status !== 'ACTIVE') {
     return safeError('Không thể xác minh quyền quản lý nhân viên.', 403, origin)
   }
-  if (!Array.isArray(access.permissions) || !access.permissions.includes('staff.create') || !access.store_id) {
-    return safeError('Bạn không có quyền mời nhân viên.', 403, origin)
+  if (
+    !Array.isArray(access.permissions)
+    || !access.permissions.includes('staff.create')
+    || !access.store_id
+    || !['OWNER', 'BRANCH_MANAGER'].includes(access.role)
+  ) {
+    return safeError('Bạn không có quyền mời hoặc tạo tài khoản nhân viên.', 403, origin)
   }
 
-  let input: { email?: unknown; fullName?: unknown; username?: unknown; phone?: unknown; password?: unknown }
+  let input: {
+    email?: unknown
+    fullName?: unknown
+    username?: unknown
+    phone?: unknown
+    password?: unknown
+    roleCode?: unknown
+    branchId?: unknown
+  }
   try {
     input = await request.json()
   } catch {
@@ -46,6 +59,34 @@ Deno.serve(async (request) => {
   const phone = typeof input.phone === 'string' ? input.phone.trim() : ''
   const password = typeof input.password === 'string' ? input.password : ''
   const hasPassword = password.length > 0
+  const requestedRole = typeof input.roleCode === 'string' && input.roleCode.trim()
+    ? input.roleCode.trim().toUpperCase()
+    : 'SALES_STAFF'
+  const requestedBranchId = typeof input.branchId === 'string' && input.branchId.trim()
+    ? input.branchId.trim()
+    : ''
+
+  if (!['BRANCH_MANAGER', 'SALES_STAFF'].includes(requestedRole)) {
+    return safeError('Vai trò được cấp chỉ có thể là Quản lý chi nhánh hoặc Nhân viên bán hàng.', 403, origin)
+  }
+
+  if (access.role === 'BRANCH_MANAGER') {
+    if (!access.branch_id || access.branch_active === false) {
+      return safeError('Tài khoản quản lý chưa gắn chi nhánh đang hoạt động.', 403, origin)
+    }
+    if (requestedRole !== 'SALES_STAFF') {
+      return safeError('Quản lý chi nhánh chỉ được tạo tài khoản Nhân viên bán hàng (SALES_STAFF).', 403, origin)
+    }
+    if (requestedBranchId && requestedBranchId !== access.branch_id) {
+      return safeError('Quản lý chi nhánh không được tạo nhân viên cho chi nhánh khác.', 403, origin)
+    }
+  }
+
+  const targetBranchId = access.role === 'BRANCH_MANAGER' ? access.branch_id : requestedBranchId
+  if (!targetBranchId) {
+    return safeError('Vui lòng chọn chi nhánh làm việc cho nhân viên.', 400, origin)
+  }
+
   if (
     !isValidEmail(email)
     || fullName.length < 2 || fullName.length > 120
@@ -59,6 +100,15 @@ Deno.serve(async (request) => {
   const admin = createClient(url, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   })
+  const { data: branch, error: branchError } = await admin
+    .from('branches')
+    .select('id, name, store_id, is_active')
+    .eq('id', targetBranchId)
+    .eq('store_id', access.store_id)
+    .maybeSingle()
+  if (branchError || !branch || !branch.is_active) {
+    return safeError('Chi nhánh được phân công không tồn tại hoặc đang ngừng hoạt động.', 400, origin)
+  }
   if (username) {
     const { data: existingUsername, error: usernameCheckError } = await admin
       .from('profiles')
@@ -107,15 +157,16 @@ Deno.serve(async (request) => {
 
   const { error: roleError } = await admin.from('user_roles').upsert({
     user_id: invite.user.id,
-    role_code: 'STAFF',
+    role_code: requestedRole,
     store_id: access.store_id,
+    branch_id: targetBranchId,
     assigned_by: actor.id,
     is_active: true,
   }, { onConflict: 'user_id' })
 
   if (roleError) {
     await admin.auth.admin.deleteUser(invite.user.id)
-    return safeError('Không thể gán vai trò nhân viên. Tài khoản đã bị hủy.', 500, origin)
+    return safeError('Không thể gán vai trò và chi nhánh nhân viên. Tài khoản đã bị hủy.', 500, origin)
   }
 
   await admin.from('audit_logs').insert({
@@ -124,8 +175,23 @@ Deno.serve(async (request) => {
     action: hasPassword ? 'staff.created' : 'staff.invited',
     resource_type: 'user',
     resource_id: invite.user.id,
-    new_value: { role: 'STAFF', email, username: username || null },
+    new_value: {
+      role: requestedRole,
+      branch_id: targetBranchId,
+      branch_name: branch.name,
+      email,
+      username: username || null,
+    },
   })
 
-  return jsonResponse({ created: hasPassword, invited: !hasPassword, email, username: username || null }, 201, origin)
+  return jsonResponse({
+    created: hasPassword,
+    invited: !hasPassword,
+    userId: invite.user.id,
+    email,
+    username: username || null,
+    role: requestedRole,
+    branchId: targetBranchId,
+    branchName: branch.name,
+  }, 201, origin)
 })

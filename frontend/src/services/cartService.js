@@ -145,13 +145,14 @@ export async function changeCartItem({ storeId, userId, item, quantity }) {
   return loadCart(storeId, userId)
 }
 
-export async function checkoutCart(cartId, addressId, customerNote, promotionCode = '') {
+export async function checkoutCart(cartId, addressId, customerNote, promotionCode = '', branchId = null) {
   if (!supabase || !cartId) throw new Error('Không tìm thấy giỏ hàng đang hoạt động.')
   const { data, error } = await supabase.rpc('checkout_cart', {
     _cart_id: cartId,
     _address_id: addressId,
     _customer_note: customerNote,
     _promotion_code: promotionCode.trim() || null,
+    _branch_id: branchId || null,
   })
   if (error) throw error
   return data

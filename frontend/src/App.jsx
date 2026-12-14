@@ -1296,6 +1296,9 @@ export default function App() {
 
         <Route path="/management" element={<ProtectedRoute permission={PERMISSION.managementAccess}><ManagementLayout /></ProtectedRoute>}>
           <Route index element={<WorkspacePage />} />
+          <Route path="branches" element={<ProtectedRoute permission={PERMISSION.branchManage}><WorkspacePage /></ProtectedRoute>} />
+          <Route path="pos" element={<ProtectedRoute permission={PERMISSION.posTransactionCreate}><WorkspacePage /></ProtectedRoute>} />
+          <Route path="approvals" element={<ProtectedRoute permission={PERMISSION.approvalView}><WorkspacePage /></ProtectedRoute>} />
           <Route path="products" element={<ProtectedRoute permission={PERMISSION.productView}><WorkspacePage /></ProtectedRoute>} />
           <Route path="products/:id" element={<ProtectedRoute permission={PERMISSION.productView}><WorkspacePage /></ProtectedRoute>} />
           <Route path="categories" element={<ProtectedRoute permission={PERMISSION.categoryManage}><WorkspacePage /></ProtectedRoute>} />

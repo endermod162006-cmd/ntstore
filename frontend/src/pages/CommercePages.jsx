@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
-import { ArrowRight, LoaderCircle, PackageCheck, Plus, RotateCcw, Save, Star, Trash2, WandSparkles, Warehouse } from 'lucide-react'
+import { Link, useNavigate } from 'react-router'
+import { ArrowRight, CheckCircle2, LoaderCircle, PackageCheck, Plus, RotateCcw, Save, Star, Trash2, WandSparkles, Warehouse } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
 import { PERMISSION } from '../auth/permissions'
 import { formatPrice } from '../data/products'
@@ -15,6 +15,7 @@ import {
   listInventory,
   listManagedProducts,
   listOrders,
+  recordCodOrderPayment,
   removeAddress,
   saveAddress,
   saveCategory,
@@ -23,6 +24,13 @@ import {
   setOrderStatus,
   uploadProductImage,
 } from '../services/commerceService'
+import {
+  allocateAllLegacyInventoryToBranch,
+  allocateLegacyInventoryToBranch,
+  directRestockBranchInventory,
+  listPublicBranches,
+  listStoreBranches,
+} from '../services/managementService'
 import { AuthField } from '../components/AuthField'
 import { ProductImageUploadField } from '../components/image-studio/ProductImageUploadField'
 import { isValidPhone } from '../utils/authValidation'
@@ -543,38 +551,401 @@ export function CategoriesManager() {
   )
 }
 
+const MOVEMENT_REASON_LABEL = {
+  LEGACY_ALLOCATION: 'Phân bổ tồn kho cũ',
+  RESTOCK_DIRECT: 'Nhập hàng trực tiếp',
+  RESTOCK_APPROVED: 'Nhập hàng qua duyệt',
+  CORRECTION: 'Điều chỉnh kiểm kê',
+  ONLINE_ORDER: 'Trừ kho đơn Online',
+  ONLINE_CANCELLATION: 'Hoàn kho hủy đơn Online',
+  POS_SALE: 'Xuất bán tại quầy (POS)',
+  POS_REVERSAL: 'Hoàn kho giao dịch quầy',
+  RETURN: 'Khách trả hàng',
+}
+
 export function InventoryManager() {
   const auth = useAuth()
-  const [data, setData] = useState({ stocks: [], movements: [] })
+  const isOwner = auth.role === 'OWNER'
+  const canUpdate = auth.hasPermission(PERMISSION.inventoryUpdate)
+  const canDirectRestock = auth.hasPermission(PERMISSION.inventoryBranchRestock)
+  const canReconcile = auth.hasPermission(PERMISSION.inventoryReconcile)
+
+  const [branches, setBranches] = useState([])
+  const [branchFilter, setBranchFilter] = useState(auth.branchId || '')
+  const [data, setData] = useState({ stocks: [], movements: [], legacyUnallocated: [] })
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
-  const [selected, setSelected] = useState('')
+  const [selectedKey, setSelectedKey] = useState('')
   const [delta, setDelta] = useState('1')
-  const [reason, setReason] = useState('RESTOCK')
+  const [reason, setReason] = useState('RESTOCK_DIRECT')
+  const [restockForm, setRestockForm] = useState({ branchId: auth.branchId || '', variantId: '', quantity: '10', supplierName: '', note: '' })
+  const [reconcileForm, setReconcileForm] = useState({ branchId: '', variantId: '', quantity: '1', batchBranchId: '', batchPercent: '100' })
   const [status, setStatus] = useState(null)
   const [saving, setSaving] = useState(false)
-  const canUpdate = auth.hasPermission(PERMISSION.inventoryUpdate)
-  const refresh = async () => {
+
+  const refresh = async (overrideBranch = branchFilter) => {
+    if (!auth.storeId) { setLoading(false); return }
+    if (!isOwner && !auth.branchId) { setLoading(false); return }
     setLoading(true)
-    try { setData(await listInventory(auth.storeId)); setFailed(false) }
-    catch { setFailed(true) }
-    finally { setLoading(false) }
+    try {
+      const targetBranch = isOwner ? (overrideBranch || null) : auth.branchId
+      const [branchRows, inventoryData] = await Promise.all([
+        listStoreBranches(auth.storeId),
+        listInventory(auth.storeId, targetBranch),
+      ])
+      const activeBranches = branchRows.filter((b) => b.is_active)
+      setBranches(branchRows)
+      setData(inventoryData)
+      if (!restockForm.branchId && activeBranches.length) {
+        setRestockForm((old) => ({ ...old, branchId: isOwner ? activeBranches[0].id : (auth.branchId || '') }))
+      }
+      if (!reconcileForm.branchId && activeBranches.length) {
+        setReconcileForm((old) => ({
+          ...old,
+          branchId: activeBranches[0].id,
+          batchBranchId: activeBranches[0].id,
+        }))
+      }
+      setFailed(false)
+    } catch {
+      setFailed(true)
+    } finally {
+      setLoading(false)
+    }
   }
-  useEffect(() => { if (auth.storeId) void refresh(); else setLoading(false) }, [auth.storeId])
-  const submit = async (event) => {
+
+  useEffect(() => { void refresh() }, [auth.storeId, auth.branchId, branchFilter])
+
+  const submitAdjustment = async (event) => {
     event.preventDefault()
     const amount = Number(delta)
-    if (!selected || !Number.isInteger(amount) || amount === 0) { setStatus({ type: 'error', message: 'Nhập SKU và số lượng nguyên khác 0.' }); return }
-    setSaving(true); setStatus(null)
-    try { const quantity = await adjustInventory(selected, amount, reason); setStatus({ type: 'success', message: `Đã cập nhật tồn kho: ${quantity} sản phẩm.` }); await refresh() }
-    catch { setStatus({ type: 'error', message: 'Không thể cập nhật. Máy chủ từ chối hoặc tồn kho sẽ âm.' }) }
-    finally { setSaving(false) }
+    const [targetBranchId, targetVariantId] = selectedKey.split(':')
+    if (!targetBranchId || !targetVariantId || !Number.isInteger(amount) || amount === 0) {
+      setStatus({ type: 'error', message: 'Chọn chi nhánh/SKU và nhập số lượng nguyên khác 0.' })
+      return
+    }
+    setSaving(true)
+    setStatus(null)
+    try {
+      const quantity = await adjustInventory(targetVariantId, amount, reason, targetBranchId)
+      setStatus({ type: 'success', message: `Đã cập nhật tồn kho chi nhánh: còn ${quantity} sản phẩm.` })
+      await refresh()
+    } catch (error) {
+      setStatus({ type: 'error', message: error?.message || 'Không thể cập nhật tồn kho. Máy chủ từ chối hoặc tồn sẽ âm.' })
+    } finally {
+      setSaving(false)
+    }
   }
-  return <section className="workspace-page"><span className="workspace-kicker">Vận hành cửa hàng</span><h1>Tồn kho</h1><p className="workspace-lead">Điều chỉnh kho theo SKU. RPC khóa bản ghi và từ chối tồn kho âm; mỗi thay đổi ghi movement và audit log.</p>{loading ? <Loading /> : failed ? <DataError onRetry={refresh} /> : <>
-    {canUpdate && <form className="workspace-panel commerce-editor" onSubmit={submit}><h2><Warehouse size={18} /> Điều chỉnh tồn kho</h2><div className="commerce-form-grid"><label className="field"><span className="field__label">SKU</span><select value={selected} onChange={(event) => setSelected(event.target.value)} required><option value="">Chọn SKU</option>{data.stocks.map((item) => <option key={item.variant_id} value={item.variant_id}>{item.sku} · {item.productName} · Còn {item.quantity}</option>)}</select></label><AuthField id="inventory-delta" label="Số lượng thay đổi (+/-)" type="number" step="1" value={delta} onChange={(event) => setDelta(event.target.value)} required /><label className="field"><span className="field__label">Lý do</span><select value={reason} onChange={(event) => setReason(event.target.value)}><option value="RESTOCK">Nhập kho</option><option value="CORRECTION">Điều chỉnh</option><option value="RETURN">Hàng trả lại</option></select></label></div><Status value={status} /><button className="button button--primary" disabled={saving}><Save size={16} /> Cập nhật kho</button></form>}
-    <section className="workspace-section"><h2>Tồn hiện tại</h2>{data.stocks.length ? <div className="commerce-table-wrap"><table className="commerce-table"><thead><tr><th>Sản phẩm</th><th>SKU</th><th>Tồn</th><th>Cập nhật</th></tr></thead><tbody>{data.stocks.map((item) => <tr key={item.variant_id}><td>{item.productName}</td><td>{item.sku}</td><td><strong>{item.quantity}</strong></td><td>{new Date(item.updated_at).toLocaleString('vi-VN')}</td></tr>)}</tbody></table></div> : <p className="workspace-notice">Chưa có SKU để theo dõi tồn kho.</p>}</section>
-    <section className="workspace-section"><h2>Lịch sử gần đây</h2>{data.movements.length ? <div className="commerce-table-wrap"><table className="commerce-table"><thead><tr><th>Thời gian</th><th>SKU</th><th>Thay đổi</th><th>Lý do</th><th>Người thực hiện</th></tr></thead><tbody>{data.movements.map((item) => <tr key={item.id}><td>{new Date(item.created_at).toLocaleString('vi-VN')}</td><td>{item.sku}</td><td>{item.delta > 0 ? '+' : ''}{item.delta}</td><td>{item.reason}</td><td>{item.actor_id?.slice(0, 8) || 'Hệ thống'}</td></tr>)}</tbody></table></div> : <p className="workspace-notice">Chưa có lịch sử điều chỉnh.</p>}</section>
-  </>}</section>
+
+  const submitDirectRestock = async (event) => {
+    event.preventDefault()
+    const qty = Number(restockForm.quantity)
+    const targetBranch = isOwner ? restockForm.branchId : auth.branchId
+    if (!targetBranch || !restockForm.variantId || !Number.isInteger(qty) || qty < 1) {
+      setStatus({ type: 'error', message: 'Chọn chi nhánh, SKU và số lượng nhập nguyên dương.' })
+      return
+    }
+    setSaving(true)
+    setStatus(null)
+    try {
+      await directRestockBranchInventory(auth.storeId, {
+        branchId: targetBranch,
+        supplierName: restockForm.supplierName,
+        note: restockForm.note,
+        items: [{ variant_id: restockForm.variantId, quantity: qty }],
+      })
+      setRestockForm((old) => ({ ...old, supplierName: '', note: '', quantity: '10' }))
+      setStatus({ type: 'success', message: 'Đã nhập hàng trực tiếp vào tồn kho chi nhánh và ghi nhận nhật ký.' })
+      await refresh()
+    } catch (error) {
+      setStatus({ type: 'error', message: error?.message || 'Không thể nhập hàng trực tiếp.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const submitSingleReconcile = async (event) => {
+    event.preventDefault()
+    const qty = Number(reconcileForm.quantity)
+    if (!reconcileForm.variantId || !reconcileForm.branchId || !Number.isInteger(qty) || qty < 1) {
+      setStatus({ type: 'error', message: 'Chọn SKU tồn kho cũ, chi nhánh nhận và số lượng hợp lệ.' })
+      return
+    }
+    setSaving(true)
+    setStatus(null)
+    try {
+      const res = await allocateLegacyInventoryToBranch(reconcileForm.variantId, reconcileForm.branchId, qty)
+      setStatus({
+        type: 'success',
+        message: `Đã phân bổ ${qty} sp sang chi nhánh. Tồn kho cũ chưa phân bổ còn: ${res.remaining_unallocated}.`,
+      })
+      await refresh()
+    } catch (error) {
+      setStatus({ type: 'error', message: error?.message || 'Không thể phân bổ tồn kho cũ.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const submitBatchReconcile = async () => {
+    if (!reconcileForm.batchBranchId) return
+    const pct = Number(reconcileForm.batchPercent)
+    if (!Number.isInteger(pct) || pct < 1 || pct > 100) return
+    if (!window.confirm(`Phân bổ ${pct}% phần tồn kho cũ chưa gán vào chi nhánh đã chọn? Tổng tồn toàn cửa hàng được giữ nguyên không nhân đôi.`)) return
+    setSaving(true)
+    setStatus(null)
+    try {
+      const res = await allocateAllLegacyInventoryToBranch(reconcileForm.batchBranchId, pct)
+      setStatus({
+        type: 'success',
+        message: `Đã phân bổ ${res.units_count} sản phẩm (${res.skus_count} SKU) từ tồn kho cũ vào chi nhánh.`,
+      })
+      await refresh()
+    } catch (error) {
+      setStatus({ type: 'error', message: error?.message || 'Không thể phân bổ hàng loạt.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const activeBranches = branches.filter((branch) => branch.is_active)
+  const uniqueVariants = useMemo(() => {
+    const seen = new Map()
+    for (const row of data.stocks) {
+      if (!seen.has(row.variant_id)) seen.set(row.variant_id, row)
+    }
+    return [...seen.values()]
+  }, [data.stocks])
+  const remainingLegacy = (data.legacyUnallocated || []).filter((item) => Number(item.unallocated_quantity) > 0)
+
+  if (!isOwner && !auth.branchId) {
+    return (
+      <section className="workspace-page">
+        <span className="workspace-kicker">Tồn kho chi nhánh</span>
+        <h1>Chưa phân công chi nhánh</h1>
+        <p className="workspace-notice">Tài khoản chưa được phân công chi nhánh nên chưa thể xem tồn kho.</p>
+      </section>
+    )
+  }
+
+  return (
+    <section className="workspace-page">
+      <span className="workspace-kicker">Vận hành kho chi nhánh</span>
+      <h1>Tồn kho theo chi nhánh</h1>
+      <p className="workspace-lead">
+        {isOwner
+          ? 'Theo dõi tồn kho từng chi nhánh, đối soát tồn kho cũ (không nhân đôi) và điều chỉnh / nhập hàng có nhật ký.'
+          : 'Chỉ hiển thị tồn kho của chi nhánh bạn được phân công. Quản lý chi nhánh được nhập hàng trực tiếp; nhân viên bán hàng cần lập yêu cầu nhập hàng chờ duyệt.'}
+      </p>
+
+      {isOwner && (
+        <div className="workspace-panel commerce-editor">
+          <label className="field">
+            <span className="field__label">Xem theo chi nhánh</span>
+            <select value={branchFilter} onChange={(event) => setBranchFilter(event.target.value)}>
+              <option value="">Tất cả chi nhánh</option>
+              {branches.map((branch) => (
+                <option key={branch.id} value={branch.id}>{branch.name} ({branch.code}){!branch.is_active ? ' · Ngừng hoạt động' : ''}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+
+      {!canUpdate && (
+        <p className="workspace-notice">
+          Nhân viên bán hàng chỉ được xem tồn kho phục vụ bán hàng và không được tự cộng tồn kho trực tiếp. Để nhập hàng, hãy tạo phiếu tại mục <Link to="/management/approvals">Hàng chờ duyệt</Link>.
+        </p>
+      )}
+
+      <Status value={status} />
+
+      {loading ? <Loading /> : failed ? <DataError onRetry={() => void refresh()} /> : (
+        <>
+          {canDirectRestock && (
+            <form className="workspace-panel commerce-editor" onSubmit={submitDirectRestock}>
+              <h2><Plus size={18} /> Nhập hàng trực tiếp chi nhánh (có nhật ký)</h2>
+              <div className="commerce-form-grid">
+                <label className="field">
+                  <span className="field__label">Chi nhánh nhận hàng</span>
+                  <select
+                    value={isOwner ? restockForm.branchId : (auth.branchId || '')}
+                    disabled={!isOwner}
+                    onChange={(event) => setRestockForm((old) => ({ ...old, branchId: event.target.value }))}
+                    required
+                  >
+                    {activeBranches.map((branch) => (
+                      <option key={branch.id} value={branch.id}>{branch.name} ({branch.code})</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field__label">SKU</span>
+                  <select value={restockForm.variantId} onChange={(event) => setRestockForm((old) => ({ ...old, variantId: event.target.value }))} required>
+                    <option value="">Chọn SKU...</option>
+                    {uniqueVariants.map((item) => (
+                      <option key={item.variant_id} value={item.variant_id}>{item.sku} · {item.product_name}</option>
+                    ))}
+                  </select>
+                </label>
+                <AuthField id="direct-restock-qty" label="Số lượng nhập" type="number" min="1" max="10000" step="1" value={restockForm.quantity} onChange={(event) => setRestockForm((old) => ({ ...old, quantity: event.target.value }))} required />
+                <AuthField id="direct-restock-supplier" label="Nguồn nhập / NCC" value={restockForm.supplierName} onChange={(event) => setRestockForm((old) => ({ ...old, supplierName: event.target.value }))} maxLength={160} />
+                <AuthField id="direct-restock-note" label="Ghi chú" value={restockForm.note} onChange={(event) => setRestockForm((old) => ({ ...old, note: event.target.value }))} maxLength={500} />
+              </div>
+              <button className="button button--primary" disabled={saving}><Save size={16} /> Nhập kho trực tiếp</button>
+            </form>
+          )}
+
+          {canUpdate && (
+            <form className="workspace-panel commerce-editor" onSubmit={submitAdjustment}>
+              <h2><Warehouse size={18} /> Điều chỉnh kiểm kê tồn kho chi nhánh</h2>
+              <div className="commerce-form-grid">
+                <label className="field">
+                  <span className="field__label">Chi nhánh · SKU</span>
+                  <select value={selectedKey} onChange={(event) => setSelectedKey(event.target.value)} required>
+                    <option value="">Chọn dòng tồn chi nhánh</option>
+                    {data.stocks.map((item) => (
+                      <option key={`${item.branch_id}:${item.variant_id}`} value={`${item.branch_id}:${item.variant_id}`}>
+                        [{item.branch_name}] {item.sku} · {item.product_name} · Còn {item.quantity}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <AuthField id="inventory-delta" label="Số lượng thay đổi (+/-)" type="number" step="1" value={delta} onChange={(event) => setDelta(event.target.value)} required />
+                <label className="field">
+                  <span className="field__label">Lý do</span>
+                  <select value={reason} onChange={(event) => setReason(event.target.value)}>
+                    <option value="RESTOCK_DIRECT">Nhập kho bổ sung</option>
+                    <option value="CORRECTION">Điều chỉnh kiểm kê</option>
+                    <option value="RETURN">Hàng trả lại</option>
+                  </select>
+                </label>
+              </div>
+              <button className="button button--outline" disabled={saving}><Save size={16} /> Cập nhật kiểm kê</button>
+            </form>
+          )}
+
+          {canReconcile && (
+            <section className="workspace-panel commerce-editor">
+              <h2>Đối soát & Phân bổ tồn kho cũ sang chi nhánh (OWNER)</h2>
+              <p className="workspace-lead">
+                Tồn kho cũ phạm vi cửa hàng được giữ riêng tại quỹ chưa phân bổ để không nhân đôi số lượng. Còn <strong>{remainingLegacy.length}</strong> SKU có tồn chưa phân bổ ({remainingLegacy.reduce((s, r) => s + Number(r.unallocated_quantity), 0)} sp).
+              </p>
+              {remainingLegacy.length > 0 && (
+                <>
+                  <form className="commerce-form-grid" onSubmit={submitSingleReconcile}>
+                    <label className="field">
+                      <span className="field__label">SKU tồn chưa phân bổ</span>
+                      <select value={reconcileForm.variantId} onChange={(event) => setReconcileForm((old) => ({ ...old, variantId: event.target.value }))} required>
+                        <option value="">Chọn SKU...</option>
+                        {remainingLegacy.map((item) => (
+                          <option key={item.variant_id} value={item.variant_id}>
+                            {item.sku} · {item.product_name} (Chưa phân bổ: {item.unallocated_quantity} / Gốc: {item.initial_quantity})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span className="field__label">Chi nhánh nhận</span>
+                      <select value={reconcileForm.branchId} onChange={(event) => setReconcileForm((old) => ({ ...old, branchId: event.target.value }))} required>
+                        {activeBranches.map((branch) => (
+                          <option key={branch.id} value={branch.id}>{branch.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <AuthField id="reconcile-qty" label="Số lượng chuyển sang chi nhánh" type="number" min="1" step="1" value={reconcileForm.quantity} onChange={(event) => setReconcileForm((old) => ({ ...old, quantity: event.target.value }))} required />
+                    <div className="commerce-form-actions">
+                      <button type="submit" className="button button--primary" disabled={saving}>Phân bổ SKU</button>
+                    </div>
+                  </form>
+                  <div className="commerce-form-actions">
+                    <select value={reconcileForm.batchBranchId} onChange={(event) => setReconcileForm((old) => ({ ...old, batchBranchId: event.target.value }))}>
+                      {activeBranches.map((branch) => (
+                        <option key={branch.id} value={branch.id}>{branch.name}</option>
+                      ))}
+                    </select>
+                    <select value={reconcileForm.batchPercent} onChange={(event) => setReconcileForm((old) => ({ ...old, batchPercent: event.target.value }))}>
+                      <option value="50">Chuyển 50% phần còn lại</option>
+                      <option value="100">Chuyển 100% phần còn lại</option>
+                    </select>
+                    <button type="button" className="button button--outline" disabled={saving} onClick={() => void submitBatchReconcile()}>
+                      Phân bổ hàng loạt từ tồn cũ
+                    </button>
+                  </div>
+                </>
+              )}
+              {data.legacyUnallocated.length > 0 && (
+                <div className="commerce-table-wrap">
+                  <table className="commerce-table">
+                    <thead>
+                      <tr><th>SKU</th><th>Sản phẩm</th><th>Số gốc trước tách</th><th>Đã phân bổ</th><th>Còn chưa phân bổ</th><th>Tổng tại các chi nhánh</th></tr>
+                    </thead>
+                    <tbody>
+                      {data.legacyUnallocated.slice(0, 20).map((item) => (
+                        <tr key={item.variant_id}>
+                          <td>{item.sku}</td>
+                          <td>{item.product_name}</td>
+                          <td>{item.initial_quantity}</td>
+                          <td>{item.allocated_quantity}</td>
+                          <td><strong>{item.unallocated_quantity}</strong></td>
+                          <td>{item.branch_total_quantity}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          <section className="workspace-section">
+            <h2>Tồn kho hiện tại tại chi nhánh ({data.stocks.length})</h2>
+            {data.stocks.length ? (
+              <div className="commerce-table-wrap">
+                <table className="commerce-table">
+                  <thead><tr><th>Chi nhánh</th><th>Sản phẩm</th><th>SKU</th><th>Tồn hiện tại</th><th>Cập nhật</th></tr></thead>
+                  <tbody>
+                    {data.stocks.map((item) => (
+                      <tr key={`${item.branch_id}:${item.variant_id}`}>
+                        <td>{item.branch_name} ({item.branch_code})</td>
+                        <td>{item.product_name}</td>
+                        <td>{item.sku}</td>
+                        <td><strong>{item.quantity}</strong></td>
+                        <td>{new Date(item.updated_at).toLocaleString('vi-VN')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p className="workspace-notice">Chưa có dữ liệu tồn kho cho phạm vi đã chọn.</p>}
+          </section>
+
+          <section className="workspace-section">
+            <h2>Lịch sử biến động tồn kho chi nhánh ({data.movements.length})</h2>
+            {data.movements.length ? (
+              <div className="commerce-table-wrap">
+                <table className="commerce-table">
+                  <thead><tr><th>Thời gian</th><th>Chi nhánh</th><th>SKU</th><th>Biến động</th><th>Lý do</th><th>Người thực hiện</th></tr></thead>
+                  <tbody>
+                    {data.movements.map((item) => (
+                      <tr key={item.id}>
+                        <td>{new Date(item.created_at).toLocaleString('vi-VN')}</td>
+                        <td>{item.branch_name}</td>
+                        <td>{item.sku}</td>
+                        <td><strong>{item.delta > 0 ? `+${item.delta}` : item.delta}</strong></td>
+                        <td>{MOVEMENT_REASON_LABEL[item.reason] || item.reason}</td>
+                        <td>{item.actor_name || item.actor_id?.slice(0, 8) || 'Hệ thống'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p className="workspace-notice">Chưa có biến động tồn kho chi nhánh.</p>}
+          </section>
+        </>
+      )}
+    </section>
+  )
 }
 
 const NEXT_ORDER_STATUS = { PENDING: ['CONFIRMED', 'CANCELLED'], CONFIRMED: ['PROCESSING', 'CANCELLED'], PROCESSING: ['SHIPPED', 'CANCELLED'], SHIPPED: ['DELIVERED'] }
@@ -582,6 +953,7 @@ const STATUS_LABEL = { PENDING: 'Chờ xác nhận', CONFIRMED: 'Đã xác nhậ
 
 export function OrdersPage({ customerView = false }) {
   const auth = useAuth()
+  const canConfirmCodPayment = auth.hasPermission(PERMISSION.posTransactionApprove)
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -597,10 +969,16 @@ export function OrdersPage({ customerView = false }) {
   const updateStatus = async (order, nextStatus) => {
     setBusyId(order.id); setStatus(null)
     try { await setOrderStatus(order.id, nextStatus); setStatus({ type: 'success', message: `Đơn hàng đã chuyển sang: ${STATUS_LABEL[nextStatus]}.` }); await refresh() }
-    catch { setStatus({ type: 'error', message: 'Không thể đổi trạng thái đơn hàng. Máy chủ kiểm tra quyền và luồng chuyển trạng thái.' }) }
+    catch { setStatus({ type: 'error', message: 'Không thể đổi trạng thái đơn hàng. Máy chủ kiểm tra quyền theo chi nhánh và luồng chuyển trạng thái.' }) }
     finally { setBusyId('') }
   }
-  return <section className="workspace-page"><span className="workspace-kicker">{customerView ? 'Tài khoản' : 'Vận hành cửa hàng'}</span><h1>{customerView ? 'Đơn hàng của tôi' : 'Đơn hàng'}</h1><p className="workspace-lead">{customerView ? 'Chỉ hiển thị đơn hàng thuộc tài khoản này.' : 'Các đơn hàng trong phạm vi cửa hàng được lọc bằng RLS.'}</p><Status value={status} />{loading ? <Loading /> : failed ? <DataError onRetry={refresh} /> : orders.length ? <div className="commerce-record-list">{orders.map((order) => <article className="commerce-order" key={order.id}><header><div><strong>Đơn #{order.id.slice(0, 8)}</strong><span>{new Date(order.created_at).toLocaleString('vi-VN')} · {STATUS_LABEL[order.status] || order.status}</span></div><strong>{formatPrice(Number(order.total))}</strong></header><div className="commerce-order__items">{order.items.map((item) => <div className="commerce-order-item" key={item.id}><p><span>{item.product_name} · {item.sku} × {item.quantity}</span><strong>{formatPrice(Number(item.unit_price) * item.quantity)}</strong></p>{customerView && order.status === 'DELIVERED' && (item.alreadyReviewed ? <span className="commerce-review-done">Bạn đã gửi đánh giá sản phẩm này.</span> : <ReviewForm item={item} userId={auth.user.id} onSaved={refresh} />)}</div>)}</div><p className="commerce-order__shipping">Giao tới: {order.shipping_address?.recipient_name}, {order.shipping_address?.phone} · {order.shipping_address?.address_line}, {order.shipping_address?.ward}, {order.shipping_address?.district}, {order.shipping_address?.province}</p>{!customerView && <div className="commerce-order__actions"><span>Khách hàng: {order.customer_id.slice(0, 8)} · COD / {order.payment_status}</span><select aria-label="Trạng thái mới" value="" disabled={busyId === order.id || !(NEXT_ORDER_STATUS[order.status] || []).length} onChange={(event) => event.target.value && void updateStatus(order, event.target.value)}><option value="">Cập nhật trạng thái</option>{(NEXT_ORDER_STATUS[order.status] || []).map((next) => <option value={next} key={next}>{STATUS_LABEL[next]}</option>)}</select>{busyId === order.id && <LoaderCircle size={16} className="spin" />}</div>}</article>)}</div> : <div className="workspace-panel commerce-empty"><PackageCheck size={24} /><p>{customerView ? 'Bạn chưa có đơn hàng.' : 'Chưa có đơn hàng trong cửa hàng.'}</p></div>}</section>
+  const confirmCodPaid = async (order) => {
+    setBusyId(order.id); setStatus(null)
+    try { await recordCodOrderPayment(order.id, 'Xác nhận đã thu tiền COD sau giao hàng'); setStatus({ type: 'success', message: `Đã ghi nhận thu tiền COD cho đơn #${order.id.slice(0, 8)}.` }); await refresh() }
+    catch { setStatus({ type: 'error', message: 'Không thể ghi nhận thu tiền COD.' }) }
+    finally { setBusyId('') }
+  }
+  return <section className="workspace-page"><span className="workspace-kicker">{customerView ? 'Tài khoản' : 'Đơn hàng online'}</span><h1>{customerView ? 'Đơn hàng của tôi' : 'Đơn hàng online'}</h1><p className="workspace-lead">{customerView ? 'Chỉ hiển thị đơn hàng thuộc tài khoản này.' : 'Đơn hàng được lọc nghiêm ngặt theo chi nhánh ở Supabase RLS. Đơn lịch sử trước phân chi nhánh chỉ hiển thị với OWNER.'}</p><Status value={status} />{loading ? <Loading /> : failed ? <DataError onRetry={refresh} /> : orders.length ? <div className="commerce-record-list">{orders.map((order) => <article className="commerce-order" key={order.id}><header><div><strong>Đơn #{order.id.slice(0, 8)} · {order.branch?.name ? `Chi nhánh ${order.branch.name}` : 'Đơn lịch sử trước phân chi nhánh'}</strong><span>{new Date(order.created_at).toLocaleString('vi-VN')} · {STATUS_LABEL[order.status] || order.status}</span></div><strong>{formatPrice(Number(order.total))}</strong></header><div className="commerce-order__items">{order.items.map((item) => <div className="commerce-order-item" key={item.id}><p><span>{item.product_name} · {item.sku} × {item.quantity}</span><strong>{formatPrice(Number(item.unit_price) * item.quantity)}</strong></p>{customerView && order.status === 'DELIVERED' && (item.alreadyReviewed ? <span className="commerce-review-done">Bạn đã gửi đánh giá sản phẩm này.</span> : <ReviewForm item={item} userId={auth.user.id} onSaved={refresh} />)}</div>)}</div><p className="commerce-order__shipping">Giao tới: {order.shipping_address?.recipient_name}, {order.shipping_address?.phone} · {order.shipping_address?.address_line}, {order.shipping_address?.ward}, {order.shipping_address?.district}, {order.shipping_address?.province}</p>{!customerView && <div className="commerce-order__actions"><span>Khách: {order.customer_id.slice(0, 8)} · {order.payment_method} / {order.payment_status}</span>{canConfirmCodPayment && order.payment_method === 'COD' && order.status === 'DELIVERED' && order.payment_status !== 'PAID' && <button type="button" className="button button--outline" disabled={busyId === order.id} onClick={() => void confirmCodPaid(order)}><CheckCircle2 size={14} /> Ghi nhận đã thu COD</button>}<select aria-label="Trạng thái mới" value="" disabled={busyId === order.id || !(NEXT_ORDER_STATUS[order.status] || []).length} onChange={(event) => event.target.value && void updateStatus(order, event.target.value)}><option value="">Cập nhật trạng thái</option>{(NEXT_ORDER_STATUS[order.status] || []).map((next) => <option value={next} key={next}>{STATUS_LABEL[next]}</option>)}</select>{busyId === order.id && <LoaderCircle size={16} className="spin" />}</div>}</article>)}</div> : <div className="workspace-panel commerce-empty"><PackageCheck size={24} /><p>{customerView ? 'Bạn chưa có đơn hàng.' : 'Chưa có đơn hàng trong phạm vi quản lý.'}</p></div>}</section>
 }
 
 function ReviewForm({ item, userId, onSaved }) {
@@ -657,6 +1035,8 @@ export function CheckoutPage() {
   const auth = useAuth()
   const navigate = useNavigate()
   const [cart, setCart] = useState(null)
+  const [branches, setBranches] = useState([])
+  const [branchId, setBranchId] = useState('')
   const [addresses, setAddresses] = useState([])
   const [addressId, setAddressId] = useState('')
   const [note, setNote] = useState('')
@@ -670,11 +1050,12 @@ export function CheckoutPage() {
     setLoading(true)
     try {
       const active = await findActiveCartForCustomer(auth.user.id)
-      const [loadedCart, loadedAddresses] = await Promise.all([
+      const [loadedCart, loadedAddresses, loadedBranches] = await Promise.all([
         active ? loadCart(active.store_id, auth.user.id) : Promise.resolve({ cartId: null, items: [] }),
         listAddresses(auth.user.id),
+        active?.store_id ? listPublicBranches(active.store_id) : Promise.resolve([]),
       ])
-      setCart(loadedCart); setAddresses(loadedAddresses)
+      setCart(loadedCart); setAddresses(loadedAddresses); setBranches(loadedBranches)
       setAddressId(loadedAddresses.find((row) => row.is_default)?.id || loadedAddresses[0]?.id || '')
       setFailed(false)
     } catch { setFailed(true) }
@@ -686,10 +1067,10 @@ export function CheckoutPage() {
     if (!cart?.cartId || !addressId) return
     setSaving(true); setStatus(null)
     try {
-      const orderId = await checkoutCart(cart.cartId, addressId, note, promotionCode)
+      const orderId = await checkoutCart(cart.cartId, addressId, note, promotionCode, branchId || null)
       navigate('/account/orders', { replace: true, state: { orderPlaced: orderId } })
-    } catch { setStatus({ type: 'error', message: 'Không thể tạo đơn. Kiểm tra tồn kho, địa chỉ, giỏ hàng và mã khuyến mãi.' }) }
+    } catch { setStatus({ type: 'error', message: 'Không thể tạo đơn. Kiểm tra tồn kho chi nhánh, địa chỉ, giỏ hàng và mã khuyến mãi.' }) }
     finally { setSaving(false) }
   }
-  return <section className="workspace-page workspace-page--narrow"><span className="workspace-kicker">Thanh toán</span><h1>Xác nhận đơn hàng</h1><p className="workspace-lead">Máy chủ tính lại giá và khóa tồn kho khi tạo đơn. Hiện đơn hàng dùng phương thức COD.</p>{loading ? <Loading /> : failed ? <DataError onRetry={refresh} /> : !cart?.items.length ? <div className="workspace-panel commerce-empty"><PackageCheck /><p>Giỏ hàng hiện không có sản phẩm.</p><button className="button button--outline" onClick={() => navigate('/')}>Tiếp tục mua sắm <ArrowRight size={15} /></button></div> : <form className="workspace-panel commerce-editor" onSubmit={submit}><h2>Sản phẩm trong đơn</h2>{cart.items.map((item) => <div className="checkout-line" key={item.id}><span>{item.name} · {item.sku} × {item.quantity}</span><strong>{formatPrice(item.price * item.quantity)}</strong></div>)}<div className="checkout-line checkout-line--total"><strong>Tổng tạm tính</strong><strong>{formatPrice(amount)}</strong></div><label className="field"><span className="field__label">Địa chỉ giao hàng</span><select value={addressId} onChange={(event) => setAddressId(event.target.value)} required><option value="">Chọn địa chỉ</option>{addresses.map((address) => <option value={address.id} key={address.id}>{address.recipient_name} · {address.phone} · {address.address_line}, {address.province}</option>)}</select></label>{!addresses.length && <p className="workspace-form__hint">Bạn cần thêm địa chỉ trước khi đặt hàng.</p>}<label className="field"><span className="field__label">Mã khuyến mãi (tùy chọn)</span><input autoCapitalize="characters" maxLength={40} value={promotionCode} onChange={(event) => setPromotionCode(event.target.value.toUpperCase())} placeholder="Nhập mã của cửa hàng" /></label><p className="workspace-form__hint">Mã được xác minh và tính giảm giá tại database khi đặt đơn.</p><label className="field"><span className="field__label">Ghi chú đơn hàng (tùy chọn)</span><textarea rows={3} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} /></label><Status value={status} /><button className="button button--primary" type="submit" disabled={saving || !addresses.length}>{saving ? <LoaderCircle size={16} className="spin" /> : <PackageCheck size={16} />} Đặt hàng · COD</button></form>}</section>
+  return <section className="workspace-page workspace-page--narrow"><span className="workspace-kicker">Thanh toán</span><h1>Xác nhận đơn hàng</h1><p className="workspace-lead">Máy chủ tự gán chi nhánh xử lý (hoặc theo chi nhánh bạn chọn), khóa và trừ đúng tồn kho chi nhánh khi tạo đơn COD.</p>{loading ? <Loading /> : failed ? <DataError onRetry={refresh} /> : !cart?.items.length ? <div className="workspace-panel commerce-empty"><PackageCheck /><p>Giỏ hàng hiện không có sản phẩm.</p><button className="button button--outline" onClick={() => navigate('/')}>Tiếp tục mua sắm <ArrowRight size={15} /></button></div> : <form className="workspace-panel commerce-editor" onSubmit={submit}><h2>Sản phẩm trong đơn</h2>{cart.items.map((item) => <div className="checkout-line" key={item.id}><span>{item.name} · {item.sku} × {item.quantity}</span><strong>{formatPrice(item.price * item.quantity)}</strong></div>)}<div className="checkout-line checkout-line--total"><strong>Tổng tạm tính</strong><strong>{formatPrice(amount)}</strong></div>{branches.length > 0 && <label className="field"><span className="field__label">Chi nhánh xử lý & giao hàng</span><select value={branchId} onChange={(event) => setBranchId(event.target.value)}><option value="">Tự động chọn chi nhánh còn hàng (Ưu tiên chi nhánh mặc định)</option>{branches.map((branch) => <option value={branch.id} key={branch.id}>{branch.name} ({branch.code})</option>)}</select></label>}<label className="field"><span className="field__label">Địa chỉ giao hàng</span><select value={addressId} onChange={(event) => setAddressId(event.target.value)} required><option value="">Chọn địa chỉ</option>{addresses.map((address) => <option value={address.id} key={address.id}>{address.recipient_name} · {address.phone} · {address.address_line}, {address.province}</option>)}</select></label>{!addresses.length && <p className="workspace-form__hint">Bạn cần thêm địa chỉ trước khi đặt hàng.</p>}<label className="field"><span className="field__label">Mã khuyến mãi (tùy chọn)</span><input autoCapitalize="characters" maxLength={40} value={promotionCode} onChange={(event) => setPromotionCode(event.target.value.toUpperCase())} placeholder="Nhập mã của cửa hàng" /></label><p className="workspace-form__hint">Mã được xác minh và tính giảm giá tại database khi đặt đơn.</p><label className="field"><span className="field__label">Ghi chú đơn hàng (tùy chọn)</span><textarea rows={3} maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} /></label><Status value={status} /><button className="button button--primary" type="submit" disabled={saving || !addresses.length}>{saving ? <LoaderCircle size={16} className="spin" /> : <PackageCheck size={16} />} Đặt hàng · COD</button></form>}</section>
 }

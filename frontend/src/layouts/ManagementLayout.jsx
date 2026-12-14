@@ -41,14 +41,31 @@ export default function ManagementLayout() {
 
       <div className="workspace-main">
         <header className="workspace-header">
-          <div><span className="workspace-header__eyebrow">T-clothes</span><strong>{ROLE_LABEL[auth.role] || 'Tài khoản'}</strong></div>
+          <div>
+            <span className="workspace-header__eyebrow">
+              T-clothes{auth.branchName ? ` · Chi nhánh ${auth.branchName}` : auth.role === 'OWNER' ? ' · Toàn hệ thống' : ''}
+            </span>
+            <strong>{ROLE_LABEL[auth.role] || 'Tài khoản'}</strong>
+          </div>
           <div className="workspace-user">
             <span className="workspace-user__avatar" aria-hidden="true"><ShieldCheck size={18} /></span>
             <span className="workspace-user__details"><strong>{auth.profile?.fullName || auth.user?.email}</strong><small>{auth.user?.email}</small></span>
             <button type="button" className="workspace-signout" onClick={handleSignOut}><LogOut size={16} aria-hidden="true" /><span>Đăng xuất</span></button>
           </div>
         </header>
-        <main className="workspace-content" id="main-content"><Outlet /></main>
+        <main className="workspace-content" id="main-content">
+          {auth.needsBranchAssignment && (
+            <div className="workspace-notice workspace-notice--warning" role="status">
+              Tài khoản của bạn chưa được Chủ cửa hàng phân công chi nhánh làm việc. Các nghiệp vụ bán hàng, tồn kho và phê duyệt sẽ được mở sau khi OWNER phân công chi nhánh.
+            </div>
+          )}
+          {!auth.needsBranchAssignment && auth.branchId && auth.branchActive === false && (
+            <div className="workspace-notice workspace-notice--warning" role="status">
+              Chi nhánh {auth.branchName} đang tạm ngừng hoạt động. Vui lòng liên hệ Chủ cửa hàng để được kích hoạt lại hoặc chuyển chi nhánh.
+            </div>
+          )}
+          <Outlet />
+        </main>
       </div>
     </div>
   )
