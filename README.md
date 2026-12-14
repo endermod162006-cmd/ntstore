@@ -97,7 +97,7 @@ Không commit `.env.local`. Không đưa service-role key, OAuth client secret h
 
 ## Cấu trúc dự án
 
-Xem cây thư mục và trạng thái từng module tại [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md). Quy tắc triển khai cho AI/lập trình viên nằm trong [AGENT.md](AGENT.md).
+Xem cây thư mục và trạng thái từng module tại [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md). AI cần đọc [AGENTS.md](AGENTS.md) trước mọi công việc, sau đó đọc quy tắc chi tiết trong [AGENT.md](AGENT.md).
 
 ## Kiểm tra trước khi vận hành
 

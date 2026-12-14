@@ -52,7 +52,8 @@ ntstore/
 ├── tests/                            # Dành cho integration/security/e2e; chưa có test live
 ├── .env.example                      # Ghi chú về biến môi trường frontend
 ├── .gitignore
-├── AGENT.md                          # Bối cảnh và quy tắc cho AI/lập trình viên
+├── AGENTS.md                         # Điểm đọc đầu tiên: sơ đồ và quy trình cho AI
+├── AGENT.md                          # Quy tắc chi tiết cho AI/lập trình viên
 ├── README.md
 └── vercel.json                       # Chỉ giữ cấu hình gốc; Vercel Root Directory là frontend
 ```

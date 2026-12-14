@@ -1,0 +1,37 @@
+# Hướng dẫn bắt buộc cho AI — T-clothes
+
+Đọc file này **trước mọi yêu cầu hoặc lệnh trong repository**, rồi đọc phần liên quan trong `AGENT.md`, `README.md` và tài liệu được chỉ tới bên dưới. Khi viết prompt hướng dẫn AI làm việc với đồ án, luôn đặt yêu cầu đọc `AGENTS.md` ở đầu prompt và đưa quy trình chạy, kiểm tra, commit, merge, xác minh Vercel ở mục cuối vào prompt. Cập nhật sơ đồ này khi đường dẫn hoặc kiến trúc đổi.
+
+## Sơ đồ đọc nhanh
+
+| Việc cần tìm | Nguồn chính |
+| --- | --- |
+| Tổng quan, lệnh chạy, trạng thái hiện tại | `README.md`, `package.json`, `PROJECT_STRUCTURE.md` |
+| Route và màn storefront, đăng nhập, account, management | `frontend/src/App.jsx`; màn nghiệp vụ tại `frontend/src/pages/` |
+| Session, Google OAuth, quyền và route guard | `frontend/src/auth/`, `frontend/src/services/authService.js`, `frontend/src/services/supabaseClient.js`, `frontend/src/components/AuthPage.jsx` |
+| Catalog, giỏ hàng, checkout, quản trị, chat | `frontend/src/services/`, `frontend/src/pages/CommercePages.jsx`, `frontend/src/pages/WorkspacePages.jsx`, `frontend/src/pages/ChatPage.jsx` |
+| Danh mục và dữ liệu mẫu | `frontend/src/data/`; dữ liệu mẫu không phải dữ liệu production |
+| CSS và hệ màu | `frontend/src/styles/`, `frontend/COLOR_SYSTEM.md` |
+| Image API riêng | `backend/src/`, `backend/README.md`; `frontend/src/services/imageProcessingService.js`; proxy trong `frontend/vite.config.js` |
+| Schema, RLS, RPC và Storage | `supabase/migrations/`; migration mới theo thứ tự thời gian |
+| Supabase Edge Functions | `supabase/functions/` gồm `auth-context`, `login-with-identifier`, `staff-invitations`, `bootstrap-owner` |
+| Cấu hình Auth và hướng dẫn deploy | `supabase/config.toml`, `docs/architecture/auth-rbac.md`, `docs/deployment/supabase-vercel.md`, `frontend/vercel.json` |
+| Test | `frontend/tests/`, `backend/tests/`; script ở `package.json` |
+
+Luồng chính: trình duyệt → React/Vite → Supabase Auth (email hoặc Google), Data API/RPC và Edge Functions. Image API Node trong `backend/` là dịch vụ riêng cho xử lý ảnh; `npm run dev` ở gốc chạy image API và Vite. Vercel build `frontend/`; Supabase và image API cần cấu hình, triển khai riêng. Sơ đồ route thực tế nằm ở cuối `frontend/src/App.jsx`; không coi sơ đồ này là bằng chứng một chức năng đã hoạt động trên production.
+
+## Bắt đầu mỗi công việc
+
+1. Đọc `AGENTS.md` trước, rồi `AGENT.md` và mã/tài liệu sở hữu phần sắp sửa. Kiểm tra `git status` và diff trước khi sửa; giữ nguyên thay đổi đã có của người dùng.
+2. Trong prompt giao việc, yêu cầu khởi động và kiểm tra **toàn bộ dịch vụ liên quan**: `npm --prefix frontend ci` và `npm --prefix backend install` nếu thiếu dependencies, sau đó `npm run dev` từ gốc để chạy Vite + image API. Không mở thêm bản Vite nếu cổng đã có server. Kiểm tra `GET /api/health` và tải trang local.
+3. Với công việc cần đăng nhập hoặc dữ liệu, kiểm tra `frontend/.env.local` có `VITE_SUPABASE_URL` và publishable/anon key hợp lệ, kết nối tới project Supabase đích, migration/function cần thiết đã triển khai và Google provider cùng redirect URL đã cấu hình. Nếu dùng Supabase local, chạy `supabase start` sau khi kiểm tra Docker/CLI và dùng URL/key local do CLI cấp. `npm run dev` không tự khởi động Supabase. Không đưa secret hoặc nội dung `.env.local` vào prompt, log, commit hay Vite client env.
+4. Kiểm tra luồng Google OAuth thật khi công việc chạm xác thực: nút đăng nhập, chuyển tới Google, callback `/auth/callback`, session và quyền sau đăng nhập. Không gọi kiểm tra này là đạt nếu chỉ build hoặc mở trang đăng nhập.
+
+## Hoàn tất mọi thay đổi được giao
+
+1. Chạy test/build phù hợp (`npm test`, `npm run build` ở gốc cho thay đổi code) và kiểm tra diff. Nêu rõ phần không thể chạy vì thiếu dịch vụ hoặc quyền.
+2. Commit **chỉ các file của công việc** trên nhánh `nhtamcons`, không gom các thay đổi có sẵn khác. Push `nhtamcons`, gộp commit đã kiểm tra vào `main` rồi push `main`; giải quyết xung đột bằng cách giữ các thay đổi hợp lệ của cả hai phía. Nếu một bước bị chặn bởi quyền truy cập, conflict chưa thể giải quyết hoặc kiểm tra thất bại, dừng ở bước đó và báo trạng thái chính xác; không tuyên bố đã merge/deploy.
+3. Sau khi push `main`, đợi Vercel production deployment hoàn tất. Đối chiếu deployment Git SHA với commit trên `main`, mở `https://tclothestore.vercel.app/` và các route liên quan, kiểm tra nội dung/hành vi đã sửa. Chỉ kết luận site đã cập nhật khi deployment và kiểm tra live đều xác nhận. Với thay đổi chỉ ở tài liệu, đối chiếu deployment SHA và site còn tải được; nội dung tài liệu sẽ không xuất hiện trên website.
+4. Báo commit SHA của `nhtamcons`/`main`, kết quả push, deployment SHA/URL, test và giới hạn kiểm tra. Không tự sửa hoặc commit file ngoài phạm vi để làm sạch working tree.
+
+Các quy tắc chi tiết về kiến trúc, quyền, bảo mật và giao diện trong `AGENT.md` vẫn áp dụng. Khi trạng thái trong tài liệu khác mã nguồn hoặc môi trường live, kiểm tra nguồn sở hữu và ghi nhận kết quả thực tế.

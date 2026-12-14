@@ -1,6 +1,6 @@
 # AGENT.md — Bối cảnh và quy tắc xây dựng T-clothes
 
-Đọc `README.md`, `PROJECT_STRUCTURE.md` và tài liệu liên quan trước khi sửa repository. Nội dung bên dưới phân biệt rõ mã nguồn hiện có với module đang ở trạng thái kế hoạch.
+Đọc `AGENTS.md` trước mọi công việc, sau đó đọc `README.md`, `PROJECT_STRUCTURE.md` và tài liệu liên quan trước khi sửa repository. `AGENTS.md` là sơ đồ đọc nhanh và quy trình khởi động, kiểm tra, commit, merge, xác minh Vercel; các quy tắc ở đó áp dụng cho mọi prompt giao việc trong repo. Nội dung bên dưới phân biệt rõ mã nguồn hiện có với module đang ở trạng thái kế hoạch; nếu mô tả trạng thái cũ khác mã nguồn/live, kiểm tra lại nguồn sở hữu.
 
 ## 1. Tổng quan nhanh
 
@@ -132,4 +132,4 @@ Trước khi hoàn tất:
 1. Xem `git diff` và `git status`; phân biệt thay đổi người dùng có từ trước.
 2. Cập nhật README/PROJECT_STRUCTURE/docs khi trạng thái kiến trúc hoặc cách chạy đổi.
 3. Nêu files changed, quyết định quan trọng, test đã chạy, phần chưa thể kiểm chứng và việc cần cấu hình ngoài repository.
-4. Không commit/push/deploy trừ khi người dùng yêu cầu rõ trong phạm vi công việc hiện tại.
+4. Theo quy trình commit, push `nhtamcons`, merge/push `main` và xác minh Vercel trong `AGENTS.md`; không đưa thay đổi có sẵn của người dùng vào commit ngoài phạm vi.
