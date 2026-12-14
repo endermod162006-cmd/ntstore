@@ -2,7 +2,9 @@
 
 Website thương mại điện tử thời trang cho cả gia đình. Repository hiện có storefront React/Vite, giao diện tài khoản/quản trị, nền tảng xác thực Supabase Auth và phân quyền RBAC/RLS.
 
-> **Trạng thái:** mã nguồn có storefront với banner quản trị, cart Guest/Customer, checkout COD + mã giảm giá, hồ sơ/địa chỉ/yêu thích/đơn hàng/reviews Customer; màn quản lý catalog, SKU, tồn kho, đơn hàng, Staff, doanh thu, cài đặt liên hệ, audit và chat; cùng Auth/RBAC/RLS/RPC/Edge Functions. Các luồng cần Supabase. Migrations, email, Google OAuth, Storage upload, realtime và Edge Functions chưa được triển khai/xác minh trên project live. Xem [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) để biết giới hạn chính xác.
+**Website đang chạy trên Vercel** · [Mở cửa hàng T-clothes](https://tclothestore.vercel.app/)
+
+> **Trạng thái** · Frontend đã được triển khai trên Vercel và kết nối Supabase. Mã nguồn có storefront, giỏ hàng, checkout COD, tài khoản khách hàng và trang quản trị. Các luồng đăng nhập, đặt hàng, phân quyền, Storage và realtime vẫn cần kiểm thử end-to-end trên môi trường triển khai. Xem [cấu trúc dự án](PROJECT_STRUCTURE.md) để biết các module hiện có.
 
 ## Chạy frontend
 
@@ -50,7 +52,7 @@ Các lệnh trên chạy từ thư mục gốc và được chuyển tiếp tớ
 - Identity/Auth: Supabase Auth (email/mật khẩu, Google OAuth, xác minh email, reset password).
 - Database/authorization: Supabase PostgreSQL, RBAC, RLS và SQL RPC.
 - Server-only operations: Supabase Edge Functions cho mời Staff và bootstrap Owner.
-- Hosting mục tiêu: Vercel cho `frontend/`, Supabase cho auth/database/functions.
+- Vercel triển khai `frontend/`. Supabase cung cấp xác thực, cơ sở dữ liệu và Edge Functions.
 
 Stack này giữ React/Vite và CSS system hiện tại. API xử lý ảnh sản phẩm chạy riêng trong `backend/` (Vite proxy `/api` khi dev local hoặc cấu hình `VITE_IMAGE_API_URL`); các endpoint phân quyền tài khoản giữ nguyên ở Supabase Edge Functions.
 
@@ -104,7 +106,7 @@ Hiện đã chạy được trong repository:
 - `npm test`: kiểm tra permission helpers, role helpers, chặn open redirect và validate đăng nhập/đăng ký.
 - `npm run build`: kiểm tra compile production.
 
-Chưa thể xác nhận trên dịch vụ thật do chưa có Supabase project/credentials trong workspace. Sau khi cấu hình, hãy thực hiện checklist dưới đây:
+Các luồng dưới đây cần được kiểm thử trên môi trường triển khai.
 
 - Đăng ký → xác minh email → xác nhận đúng một role Customer; đăng nhập, reload, nhớ phiên và đăng xuất.
 - Kiểm thử Google OAuth, quên/đặt lại mật khẩu và phiên hết hạn.
@@ -120,5 +122,4 @@ Chưa thể xác nhận trên dịch vụ thật do chưa có Supabase project/c
 - Review có thể gửi sau khi đơn giao xong; trang quản trị duyệt/từ chối review chưa có. Báo cáo hiện tổng hợp doanh thu gộp của đơn giao thành công (chưa có cost price để tính lợi nhuận); cài đặt mới gồm thông tin liên hệ. Notifications và form quản lý chi phí nhập hàng chưa có.
 - Chat gửi/nhận text và đồng bộ realtime được nối trong client, nhưng chưa chạy kiểm thử hai phiên live; upload ảnh/tệp, signed URL, typing indicator và hiển thị trạng thái read receipt chưa hoàn thiện. Realtime publication do migration đăng ký nhưng chưa cấu hình/kiểm tra trên Supabase thật.
 - Checkout hiện là COD; chưa tích hợp cổng thanh toán online, phí vận chuyển hoặc khuyến mãi.
-- Chưa chạy migration, gửi email, OAuth, Edge Function hay kiểm thử trực tiếp database trong Supabase project.
-- Chưa deploy Vercel production.
+- Cần xác nhận đầy đủ trạng thái migration, gửi email, Google OAuth và Edge Functions trên Supabase triển khai.
