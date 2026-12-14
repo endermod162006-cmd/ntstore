@@ -20,9 +20,9 @@ T-clothes là một đồ án thương mại điện tử thời trang cho cả 
 
 ### Chưa hoàn thiện hoặc chưa có dịch vụ live
 
-- Chưa cấu hình Supabase project, SMTP, Google OAuth, Edge Function secrets, Storage bucket hoặc Vercel deployment; migration chưa được chạy trên Supabase thật.
+- Frontend đã có website Vercel production theo `README.md`; Supabase project đang được sử dụng. Trạng thái áp dụng từng migration, Google OAuth, SMTP, Edge Function secrets và Storage trên môi trường live phải kiểm tra lại trước khi khẳng định.
 - Review submission có UI khi đơn đã giao; moderation UI chưa có. Upload ảnh/tệp, payments và notifications chưa hoàn thiện. Báo cáo mới tổng hợp doanh thu gộp; chưa có cost price để tính lợi nhuận.
-- Chat text/realtime và các trang commerce chưa được kiểm thử tích hợp hai phiên trên Supabase live; không khẳng định hoạt động production trước khi chạy checklist.
+- Chat text/realtime và các trang commerce chưa có bằng chứng kiểm thử tích hợp hai phiên trên Supabase live trong tài liệu; không khẳng định hoạt động production trước khi chạy checklist.
 - Dashboard hiện hiển thị role/permission/store context, chưa phải dashboard số liệu bán hàng.
 
 Không nói một chức năng “đang hoạt động” chỉ vì đã có route, permission code, mock data hoặc schema dự kiến. Báo cụ thể điều đã chạy và chưa chạy.

@@ -71,6 +71,6 @@ ntstore/
 | Account UI | Hồ sơ, địa chỉ, đơn hàng, checkout COD, favorites và chat text đã có màn/service; chưa xác minh trên Supabase live |
 | Management UI | Sản phẩm/SKU, danh mục, inventory, orders, chat, banner/promotion, Staff lifecycle, report doanh thu, cài đặt liên hệ và audit log có UI/service; review moderation chưa có |
 | Storage, realtime, payment | Chat text dùng subscription Realtime trong client; publication do migration đăng ký. Đã có Studio upload/xử lý ảnh sản phẩm (`backend/` + migration `20261209000200_storage_product_images_rls.sql`); cần `supabase db push` cho Storage RLS và triển khai `backend/` khi lên production. Upload tệp chat, thanh toán online và notifications chưa hoàn thiện |
-| Deploy | Có cấu hình SPA rewrite; chưa có project Supabase/Vercel production để triển khai hoặc xác nhận |
+| Deploy | Frontend có website Vercel production theo README; cần đối chiếu deployment SHA, trạng thái Supabase và từng luồng live sau mỗi thay đổi |
 
-`database/` và `backend/` hiện chưa phải nơi lưu nguồn dữ liệu đang chạy. Ba migration trong `supabase/migrations/` là schema nguồn. Chúng chưa được áp dụng hoặc kiểm thử trên project Supabase live. Luồng ứng dụng dựa vào migration; không coi route/UI là bằng chứng migration đã triển khai.
+`supabase/migrations/` là nguồn schema; `database/` không chứa migration đang dùng. `backend/` cung cấp image API chạy riêng. Trạng thái áp dụng mỗi migration trên project Supabase phải được kiểm tra trực tiếp; không coi route/UI là bằng chứng migration đã triển khai.
