@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import AuthPage from './components/AuthPage'
 import { BrandLogoWordmark } from './components/BrandMark'
+import { computeStaggerStyle, useRevealOnce } from './utils/scrollReveal'
 import { categoryTree as defaultCategoryTree, formatPrice, formatSold, productsByCategory } from './data/products'
 import { productMatchesCategoryFilter } from './data/categories'
 import { AuthLoadingState, ProtectedRoute } from './auth/ProtectedRoute'
@@ -374,6 +375,7 @@ function Header({
 function HeroSlider({ onCategoryNavigate, isDemo, banners = [] }) {
   const [activeIndex, setActiveIndex] = useState(0)
   const touchStart = useRef(null)
+  const heroReveal = useRevealOnce({ threshold: 0.01, rootMargin: '0px' })
   if (banners.length) return <ManagedBannerSlider banners={banners} />
   const current = heroSlides[activeIndex]
   const move = (direction) => setActiveIndex((index) => (index + direction + heroSlides.length) % heroSlides.length)
@@ -382,7 +384,8 @@ function HeroSlider({ onCategoryNavigate, isDemo, banners = [] }) {
 
   return (
     <section
-      className={`hero hero--${current.tone}`}
+      ref={heroReveal.ref}
+      className={`hero hero--${current.tone} ${heroReveal.className}`}
       aria-roledescription="carousel"
       aria-label="Bộ sưu tập nổi bật"
       onTouchStart={(event) => { touchStart.current = event.changedTouches[0].clientX }}
@@ -394,7 +397,7 @@ function HeroSlider({ onCategoryNavigate, isDemo, banners = [] }) {
       }}
     >
       <div className="hero__inner page-container">
-        <div className="hero__copy" key={current.title}>
+        <div className="hero__copy reveal-card" style={computeStaggerStyle(0)} key={current.title}>
           <p className="eyebrow"><span className="eyebrow__dot" />{current.eyebrow}</p>
           <h1>{current.title}</h1>
           <p className="hero__description">{current.description}</p>
@@ -407,8 +410,8 @@ function HeroSlider({ onCategoryNavigate, isDemo, banners = [] }) {
         <div className="hero__art" aria-hidden="true">
           <div className="hero__halo" />
           <SafeImage key={current.category} className="hero__image" src={current.image} alt={current.alt} loading="eager" fetchPriority="high" />
-          <div className="hero__floating hero__floating--top"><Sparkles size={16} /><span>Phong cách<br /><strong>mỗi ngày</strong></span></div>
-          <div className="hero__floating hero__floating--bottom"><span className="hero__floating-dot" /><span>Chọn đồ dễ phối<br /><strong>cho cả nhà</strong></span></div>
+          <div className="hero__floating hero__floating--top reveal-card" style={computeStaggerStyle(1)}><Sparkles size={16} /><span>Phong cách<br /><strong>mỗi ngày</strong></span></div>
+          <div className="hero__floating hero__floating--bottom reveal-card" style={computeStaggerStyle(2)}><span className="hero__floating-dot" /><span>Chọn đồ dễ phối<br /><strong>cho cả nhà</strong></span></div>
         </div>
       </div>
       <button className="hero-arrow hero-arrow--left" type="button" aria-label="Slide trước" onClick={() => move(-1)}><ArrowLeft aria-hidden="true" /></button>
@@ -424,21 +427,22 @@ function HeroSlider({ onCategoryNavigate, isDemo, banners = [] }) {
 function ManagedBannerSlider({ banners }) {
   const [activeIndex, setActiveIndex] = useState(0)
   const touchStart = useRef(null)
+  const heroReveal = useRevealOnce({ threshold: 0.01, rootMargin: '0px' })
   const current = banners[activeIndex % banners.length]
   const move = (direction) => setActiveIndex((index) => (index + direction + banners.length) % banners.length)
-  return <section className="hero hero--managed" aria-roledescription="carousel" aria-label="Banner cửa hàng" onTouchStart={(event) => { touchStart.current = event.changedTouches[0].clientX }} onTouchEnd={(event) => { if (touchStart.current === null) return; const delta = event.changedTouches[0].clientX - touchStart.current; if (Math.abs(delta) > 48) move(delta < 0 ? 1 : -1); touchStart.current = null }}>
-    <div className="hero__inner page-container"><div className="hero__copy" key={current.id}><p className="eyebrow"><span className="eyebrow__dot" />BỘ SƯU TẬP NỔI BẬT</p><h1>{current.title}</h1><p className="hero__description">Khám phá lựa chọn thời trang mới từ T-clothes.</p><div className="hero__actions"><a className="button button--primary" href={current.target_url || '#women'}>Khám phá ngay <ArrowRight size={18} aria-hidden="true" /></a></div></div><div className="hero__art"><SafeImage className="hero__image" src={current.image_url} alt={current.image_alt || current.title} loading="eager" fetchPriority="high" /></div></div>
+  return <section ref={heroReveal.ref} className={`hero hero--managed ${heroReveal.className}`} aria-roledescription="carousel" aria-label="Banner cửa hàng" onTouchStart={(event) => { touchStart.current = event.changedTouches[0].clientX }} onTouchEnd={(event) => { if (touchStart.current === null) return; const delta = event.changedTouches[0].clientX - touchStart.current; if (Math.abs(delta) > 48) move(delta < 0 ? 1 : -1); touchStart.current = null }}>
+    <div className="hero__inner page-container"><div className="hero__copy reveal-card" style={computeStaggerStyle(0)} key={current.id}><p className="eyebrow"><span className="eyebrow__dot" />BỘ SƯU TẬP NỔI BẬT</p><h1>{current.title}</h1><p className="hero__description">Khám phá lựa chọn thời trang mới từ T-clothes.</p><div className="hero__actions"><a className="button button--primary" href={current.target_url || '#women'}>Khám phá ngay <ArrowRight size={18} aria-hidden="true" /></a></div></div><div className="hero__art"><SafeImage className="hero__image" src={current.image_url} alt={current.image_alt || current.title} loading="eager" fetchPriority="high" /></div></div>
     {banners.length > 1 && <><button className="hero-arrow hero-arrow--left" type="button" aria-label="Banner trước" onClick={() => move(-1)}><ArrowLeft aria-hidden="true" /></button><button className="hero-arrow hero-arrow--right" type="button" aria-label="Banner tiếp theo" onClick={() => move(1)}><ArrowRight aria-hidden="true" /></button><div className="hero-dots" role="group" aria-label="Chọn banner">{banners.map((banner, index) => <button key={banner.id} type="button" className={index === activeIndex ? 'is-active' : ''} aria-label={`Banner ${index + 1}: ${banner.title}`} aria-pressed={index === activeIndex} onClick={() => setActiveIndex(index)} />)}</div></>}
     <span className="sr-only" aria-live="polite">Banner {activeIndex + 1} trên {banners.length}: {current.title}</span>
   </section>
 }
 
-function ProductCard({ product, isFavorite, onFavorite, onPreview, canFavorite }) {
+function ProductCard({ product, isFavorite, onFavorite, onPreview, canFavorite, revealIndex = 0 }) {
   const discount = product.originalPrice && product.originalPrice > product.price
     ? Math.round((1 - product.price / product.originalPrice) * 100)
     : null
   return (
-    <article className="product-card">
+    <article className="product-card reveal-card" style={computeStaggerStyle(revealIndex, 6)}>
       <div className="product-card__visual">
         <button className="product-card__image-button" type="button" onClick={() => onPreview(product)} aria-label={`Xem thông tin mẫu: ${product.name}`}>
           <SafeImage className="product-card__image" src={product.image} alt={product.imageAlt || product.name} />
@@ -488,6 +492,12 @@ function CategoryCarousel({
     () => (selectedFilter ? items.filter((product) => productMatchesCategoryFilter(product, selectedFilter.slug)) : items),
     [items, selectedFilter],
   )
+  const sectionReveal = useRevealOnce({ threshold: 0.04, rootMargin: '0px 0px -20px 0px' })
+  const railReveal = useRevealOnce({
+    enabled: displayedItems.length > 0,
+    threshold: 0.03,
+    rootMargin: '0px 0px -20px 0px',
+  })
   const hoveredGroup = useMemo(
     () => category.groups?.find((group) => group.id === hoveredGroupId) || null,
     [category.groups, hoveredGroupId],
@@ -546,8 +556,13 @@ function CategoryCarousel({
   }
 
   return (
-    <section className="category-section" id={category.id} aria-labelledby={`heading-${category.id}`}>
-      <div className="category-heading">
+    <section
+      ref={sectionReveal.ref}
+      className={`category-section ${sectionReveal.className}`}
+      id={category.id}
+      aria-labelledby={`heading-${category.id}`}
+    >
+      <div className="category-heading reveal-card" style={computeStaggerStyle(0)}>
         <div className="category-heading__main">
           <span className={`category-icon category-icon--${category.id}`}><Icon size={22} strokeWidth={1.8} aria-hidden="true" /></span>
           <div><h2 id={`heading-${category.id}`}>{category.title}</h2><p>{category.subtitle}</p></div>
@@ -577,7 +592,8 @@ function CategoryCarousel({
           <div className="category-subnav__pills" role="group" aria-label={`Nhóm sản phẩm ${category.title}`}>
             <button
               type="button"
-              className={`category-pill ${!selectedFilter ? 'is-active' : ''}`}
+              style={computeStaggerStyle(1, 7)}
+              className={`category-pill reveal-card reveal-card--pill ${!selectedFilter ? 'is-active' : ''}`}
               onMouseEnter={closeTrayNow}
               onClick={() => {
                 closeTrayNow()
@@ -586,7 +602,7 @@ function CategoryCarousel({
             >
               Tất cả
             </button>
-            {category.groups.map((group) => {
+            {category.groups.map((group, groupIndex) => {
               const isSelected = selectedFilter?.slug === group.slug
                 || group.items.some((item) => item.slug === selectedFilter?.slug)
               const isHovered = hoveredGroupId === group.id
@@ -595,7 +611,8 @@ function CategoryCarousel({
                   key={group.id}
                   type="button"
                   aria-expanded={isHovered}
-                  className={`category-pill ${isSelected ? 'is-active' : ''} ${isHovered ? 'is-hovered' : ''}`}
+                  style={computeStaggerStyle(groupIndex + 2, 7)}
+                  className={`category-pill reveal-card reveal-card--pill ${isSelected ? 'is-active' : ''} ${isHovered ? 'is-hovered' : ''}`}
                   onMouseEnter={() => openTray(group.id)}
                   onFocus={() => openTray(group.id)}
                   onClick={() => {
@@ -675,7 +692,7 @@ function CategoryCarousel({
         </div>
       )}
 
-      <div className="carousel-shell">
+      <div ref={railReveal.ref} className={`carousel-shell ${railReveal.className}`}>
         <button className="carousel-arrow carousel-arrow--left" type="button" aria-label={`Cuộn ${category.title} sang trái`} disabled={!canGoLeft} onClick={() => scroll(-1)}><ChevronLeft aria-hidden="true" /></button>
         <div className="product-rail" ref={railRef} id={`${category.id}-products`} tabIndex={0} aria-label={`Sản phẩm ${category.title}, sắp xếp theo lượt bán giảm dần`} onScroll={updateButtons}>
           {displayedItems.length === 0
@@ -695,7 +712,17 @@ function CategoryCarousel({
                 )}
               </div>
             )
-            : displayedItems.map((product) => <ProductCard key={product.id} product={product} isFavorite={favoriteIds.has(product.id)} onFavorite={onFavorite} onPreview={onPreview} canFavorite={canFavorite} />)}
+            : displayedItems.map((product, index) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                revealIndex={index}
+                isFavorite={favoriteIds.has(product.id)}
+                onFavorite={onFavorite}
+                onPreview={onPreview}
+                canFavorite={canFavorite}
+              />
+            ))}
         </div>
         <button className="carousel-arrow carousel-arrow--right" type="button" aria-label={`Cuộn ${category.title} sang phải`} disabled={!canGoRight} onClick={() => scroll(1)}><ChevronRight aria-hidden="true" /></button>
       </div>
@@ -732,10 +759,11 @@ function NewsletterForm() {
 }
 
 function Footer({ onDialog, isDemo }) {
+  const footerReveal = useRevealOnce({ threshold: 0.03, rootMargin: '0px 0px -20px 0px' })
   return (
-    <footer className="site-footer">
+    <footer ref={footerReveal.ref} className={`site-footer ${footerReveal.className}`}>
       <div className="footer-main page-container">
-        <section className="footer-brand" aria-labelledby="footer-brand-title">
+        <section className="footer-brand reveal-card" style={computeStaggerStyle(0)} aria-labelledby="footer-brand-title">
           <h2 id="footer-brand-title" className="sr-only">Thông tin thương hiệu</h2>
           <Logo />
           <p>T-clothes — thời trang dễ phối cho mọi thành viên trong gia đình. Khám phá những lựa chọn cho mỗi ngày.</p>
@@ -750,13 +778,13 @@ function Footer({ onDialog, isDemo }) {
             <button type="button" aria-label="TikTok — đường dẫn đang cập nhật" onClick={() => onDialog({ type: 'social' })}><SocialGlyph type="tiktok" /></button>
           </div>
         </section>
-        {footerGroups.map((group) => (
-          <nav className="footer-links" key={group.title} aria-label={group.title}>
+        {footerGroups.map((group, index) => (
+          <nav className="footer-links reveal-card" style={computeStaggerStyle(index + 1, 5)} key={group.title} aria-label={group.title}>
             <h2>{group.title}</h2>
             <ul>{group.items.map((item) => <li key={item}><span title="Trang này chưa được triển khai">{item}<small>Đang cập nhật</small></span></li>)}</ul>
           </nav>
         ))}
-        <section className="footer-checkout" aria-labelledby="checkout-title">
+        <section className="footer-checkout reveal-card" style={computeStaggerStyle(footerGroups.length + 1, 5)} aria-labelledby="checkout-title">
           <h2 id="checkout-title">Thanh toán &amp; đăng ký</h2>
           <p className="payment-caption">Phương thức dự kiến, chưa tích hợp thanh toán.</p>
           <div className="payment-list" aria-label="Phương thức thanh toán dự kiến">

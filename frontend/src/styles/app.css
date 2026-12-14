@@ -300,8 +300,56 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex='0']:focus
 .favorite-dialog-item strong { color: var(--accent-hover); font-size: 11px; white-space: nowrap; }
 
 @keyframes fade-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes reveal-rise-settle {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, var(--reveal-distance, 24px), 0) scale(0.985);
+  }
+  72% {
+    opacity: 1;
+    transform: translate3d(0, var(--reveal-overshoot, -3px), 0) scale(1.003);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+:root {
+  --reveal-distance: 24px;
+  --reveal-overshoot: -3px;
+  --reveal-duration: 560ms;
+  --reveal-stagger: 58ms;
+  --reveal-pill-stagger: 34ms;
+  --reveal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reveal-group.is-pending .reveal-card {
+  opacity: 0;
+  transform: translate3d(0, var(--reveal-distance), 0) scale(0.985);
+}
+
+.reveal-group.is-entering .reveal-card {
+  will-change: transform, opacity;
+  animation: reveal-rise-settle var(--reveal-duration) var(--reveal-ease) calc(var(--reveal-index, 0) * var(--reveal-stagger)) both;
+}
+
+.reveal-group.is-entering .reveal-card--pill {
+  animation-delay: calc(var(--reveal-index, 0) * var(--reveal-pill-stagger));
+}
+
+.reveal-group.is-visible .reveal-card {
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .reveal-group .reveal-card {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 @media (max-width: 1200px) {
@@ -336,7 +384,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex='0']:focus
 }
 
 @media (max-width: 700px) {
-  :root { --page-gutter: 16px; }
+  :root {
+    --page-gutter: 16px;
+    --reveal-distance: 18px;
+    --reveal-overshoot: -2px;
+    --reveal-duration: 460ms;
+    --reveal-stagger: 44ms;
+    --reveal-pill-stagger: 26ms;
+  }
   html { scroll-padding-top: 118px; }
   .header-main { min-height: 64px; gap: 4px; }
   .brand__wordmark .brand-wordmark__image { width: 132px; height: 38px; }

@@ -22,10 +22,10 @@ ntstore/
 │   │   ├── pages/                    # Auth, BranchOperationsPages (chi nhánh/POS/duyệt/báo cáo), CommercePages, WorkspacePages, ChatPage
 │   │   ├── services/                 # Supabase auth, storefront, cart, commerce, chat, management và imageProcessingService
 │   │   ├── styles/                   # Token màu, storefront, auth và workspace
-│   │   ├── utils/                    # Validate biểu mẫu (kèm role/chi nhánh), mã sản phẩm/SKU và phân tích ảnh
+│   │   ├── utils/                    # Validate biểu mẫu (kèm role/chi nhánh), hiệu ứng xuất hiện cuộn trang (scrollReveal), mã sản phẩm/SKU và phân tích ảnh
 │   │   ├── App.jsx                   # React Router và route theo permission
 │   │   └── main.jsx                  # BrowserRouter, AuthProvider và stylesheet
-│   ├── tests/                        # Unit test quyền, RBAC/chi nhánh, danh mục cố định, redirect, validate, mã sản phẩm và studio ảnh
+│   ├── tests/                        # Unit test quyền, RBAC/chi nhánh, hiệu ứng cuộn (scroll-reveal), danh mục cố định, redirect, validate, mã sản phẩm và studio ảnh
 │   ├── .env.example                  # Biến Vite mẫu, không chứa khóa thật
 │   ├── package.json
 │   ├── vercel.json                   # Rewrite để tải lại các client-side route

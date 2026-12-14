@@ -11,12 +11,12 @@
 | Session, Google OAuth, RBAC phân tầng & route guard | `frontend/src/auth/`, `frontend/src/services/authService.js`, `frontend/src/services/supabaseClient.js`, `frontend/src/components/AuthPage.jsx` |
 | Chi nhánh, bán tại quầy (POS), phê duyệt, tồn kho, đơn online, báo cáo | `frontend/src/services/managementService.js`, `frontend/src/services/commerceService.js`, `frontend/src/services/cartService.js`, `frontend/src/pages/BranchOperationsPages.jsx`, `frontend/src/pages/CommercePages.jsx`, `frontend/src/pages/WorkspacePages.jsx` |
 | Danh mục và dữ liệu mẫu | `frontend/src/data/`; dữ liệu mẫu không phải dữ liệu production |
-| CSS và hệ màu | `frontend/src/styles/`, `frontend/COLOR_SYSTEM.md` |
+| CSS, hiệu ứng cuộn & hệ màu | `frontend/src/styles/`, `frontend/src/utils/scrollReveal.js`, `frontend/COLOR_SYSTEM.md` |
 | Image API riêng | `backend/src/`, `backend/README.md`; `frontend/src/services/imageProcessingService.js`; proxy trong `frontend/vite.config.js` |
 | Schema, chi nhánh, RBAC, đối soát kho, phê duyệt, RLS, RPC | `supabase/migrations/` (bao gồm `20261215000100_branches_rbac_approvals_reporting.sql`, `20261215000200_service_role_table_grants.sql`) |
 | Supabase Edge Functions | `supabase/functions/` gồm `auth-context`, `login-with-identifier`, `staff-invitations`, `bootstrap-owner` |
 | Cấu hình Auth và hướng dẫn deploy | `supabase/config.toml`, `docs/architecture/auth-rbac.md`, `docs/deployment/supabase-vercel.md`, `frontend/vercel.json` |
-| Test | `frontend/tests/` (gồm `auth-access.test.js`, `rbac-branches.test.js`), `backend/tests/`; script ở `package.json` |
+| Test | `frontend/tests/` (gồm `auth-access.test.js`, `rbac-branches.test.js`, `scroll-reveal.test.js`), `backend/tests/`; script ở `package.json` |
 
 Luồng chính: trình duyệt → React/Vite → Supabase Auth (email hoặc Google), Data API/RPC (`OWNER` → `BRANCH_MANAGER` → `SALES_STAFF`, `CUSTOMER`, Guest) và Edge Functions. Image API Node trong `backend/` là dịch vụ riêng cho xử lý ảnh; `npm run dev` ở gốc chạy image API và Vite. Vercel build `frontend/`; Supabase và image API cần cấu hình, triển khai riêng. Sơ đồ route thực tế nằm ở cuối `frontend/src/App.jsx`; không coi sơ đồ này là bằng chứng một chức năng đã hoạt động trên production.
 
