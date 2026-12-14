@@ -17,7 +17,7 @@ ntstore/
 │   │   ├── assets/                   # Ảnh giao diện và logo T-clothes
 │   │   ├── auth/                     # AuthProvider, quyền tập trung, route guards
 │   │   ├── components/               # Biểu mẫu xác thực, BrandMark và image-studio modal dùng lại được
-│   │   ├── data/                     # Sản phẩm minh họa của storefront
+│   │   ├── data/                     # Danh mục cố định 105 loại sản phẩm (categories.js) và dữ liệu minh họa storefront
 │   │   ├── layouts/                  # AccountLayout và ManagementLayout
 │   │   ├── pages/                    # Auth, commerce, chat, account và management screens
 │   │   ├── services/                 # Supabase auth, storefront, cart, commerce, chat, management và imageProcessingService
@@ -25,7 +25,7 @@ ntstore/
 │   │   ├── utils/                    # Validate biểu mẫu, mã sản phẩm/SKU và phân tích ảnh
 │   │   ├── App.jsx                   # React Router và route theo permission
 │   │   └── main.jsx                  # BrowserRouter, AuthProvider và stylesheet
-│   ├── tests/                        # Unit test quyền, redirect, validate, mã sản phẩm và studio ảnh
+│   ├── tests/                        # Unit test quyền, danh mục cố định, redirect, validate, mã sản phẩm và studio ảnh
 │   ├── .env.example                  # Biến Vite mẫu, không chứa khóa thật
 │   ├── package.json
 │   ├── vercel.json                   # Rewrite để tải lại các client-side route
@@ -41,7 +41,13 @@ ntstore/
 │   ├── migrations/
 │   │   ├── 20261207000100_auth_rbac_foundation.sql # Auth, RBAC, store, audit
 │   │   ├── 20261207000200_commerce_schema_and_rls.sql # Catalog, cart, orders, stock, chat
-│   │   └── 20261207000300_store_operations.sql # Staff, banners/promotions, settings, revenue
+│   │   ├── 20261207000300_store_operations.sql # Staff, banners/promotions, settings, revenue
+│   │   ├── 20261208000100_storage_product_images_bucket.sql # Public product-images bucket
+│   │   ├── 20261208000200_username_login_and_staff_create.sql # Username login & staff fields
+│   │   ├── 20261208000300_grant_service_role_access.sql # Service role grants
+│   │   ├── 20261209000100_product_code_support.sql # Product code column & constraints
+│   │   ├── 20261209000200_storage_product_images_rls.sql # Storage RLS for product-images
+│   │   └── 20261214000100_fixed_category_taxonomy.sql # Cây danh mục cố định 4 -> 23 -> 105 loại sản phẩm
 │   └── config.toml
 ├── tests/                            # Dành cho integration/security/e2e; chưa có test live
 ├── .env.example                      # Ghi chú về biến môi trường frontend

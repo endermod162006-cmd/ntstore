@@ -1,4 +1,5 @@
 import { categories as defaultCategories } from '../data/products'
+import { buildCategoryTreeFromRows, FIXED_CATEGORY_TREE } from '../data/categories'
 import { isSupabaseConfigured, supabase } from './supabaseClient'
 
 const imageBucket = import.meta.env.VITE_SUPABASE_PRODUCT_BUCKET?.trim() || 'product-images'
@@ -7,6 +8,24 @@ function imageUrl(path) {
   if (!path) return ''
   if (/^https?:\/\//i.test(path)) return path
   return supabase.storage.from(imageBucket).getPublicUrl(path).data.publicUrl
+}
+
+function resolveDbCategoryHierarchy(category, categoryById) {
+  let current = category
+  let root = null
+  let group = null
+  let productType = null
+  let steps = 0
+
+  while (current && steps < 4) {
+    if (current.level === 3) productType = current
+    else if (current.level === 2) group = current
+    else if (current.level === 1 || !current.parent_id) root = current
+    current = current.parent_id ? categoryById.get(current.parent_id) : null
+    steps += 1
+  }
+
+  return { root, group, productType }
 }
 
 export function emptyProductsByCategory() {
@@ -49,7 +68,7 @@ export async function loadStorefrontCatalog() {
     .limit(1)
     .maybeSingle()
   if (storeError) throw storeError
-  if (!store) return { store: null, productsByCategory: emptyProductsByCategory() }
+  if (!store) return { store: null, productsByCategory: emptyProductsByCategory(), categories: FIXED_CATEGORY_TREE, banners: [] }
 
   const { data: bannerRows, error: bannerError } = await supabase.from('banners')
     .select('id, title, image_url, image_alt, target_url, sort_order')
@@ -59,11 +78,15 @@ export async function loadStorefrontCatalog() {
 
   const { data: categoryRows, error: categoryError } = await supabase
     .from('categories')
-    .select('id, name, slug, is_active')
+    .select('id, parent_id, name, slug, description, level, sort_order, is_active, is_fixed')
     .eq('store_id', store.id)
     .eq('is_active', true)
+    .order('level', { ascending: true })
+    .order('sort_order', { ascending: true })
+    .order('name', { ascending: true })
   if (categoryError) throw categoryError
 
+  const categoryTree = buildCategoryTreeFromRows(categoryRows || [])
   const categoryById = new Map((categoryRows || []).map((category) => [category.id, category]))
   const { data: productRows, error: productError } = await supabase
     .from('products')
@@ -74,7 +97,7 @@ export async function loadStorefrontCatalog() {
   if (productError) throw productError
 
   const ids = (productRows || []).map((product) => product.id)
-  if (!ids.length) return { store, productsByCategory: emptyProductsByCategory(), banners }
+  if (!ids.length) return { store, productsByCategory: emptyProductsByCategory(), categories: categoryTree, banners }
 
   const [variantResult, imageResult] = await Promise.all([
     supabase.from('product_variants')
@@ -105,16 +128,26 @@ export async function loadStorefrontCatalog() {
   const productsByCategory = emptyProductsByCategory()
   for (const row of productRows || []) {
     const dbCategory = categoryById.get(row.category_id)
-    if (!dbCategory || !productsByCategory[dbCategory.slug]) continue
+    if (!dbCategory) continue
+    const { root, group, productType } = resolveDbCategoryHierarchy(dbCategory, categoryById)
+    if (!root || !productsByCategory[root.slug]) continue
     const variants = variantsByProduct.get(row.id) || []
     const firstVariant = variants[0] || null
     const images = imagesByProduct.get(row.id) || []
-    const category = defaultCategories.find((entry) => entry.id === dbCategory.slug)
-    productsByCategory[dbCategory.slug].push({
+    const category = defaultCategories.find((entry) => entry.id === root.slug)
+    const categoryLabel = productType && group
+      ? `${group.name} · ${productType.name}`
+      : group?.name || category?.title || root.name
+
+    productsByCategory[root.slug].push({
       id: row.id,
       storeId: store.id,
-      category: dbCategory.slug,
-      categoryLabel: category?.title || dbCategory.name,
+      category: root.slug,
+      categoryLabel,
+      groupSlug: group?.slug || null,
+      groupName: group?.name || null,
+      productTypeSlug: productType?.slug || null,
+      productTypeName: productType?.name || null,
       productCode: row.product_code || '',
       name: row.name,
       description: row.description,
@@ -134,5 +167,5 @@ export async function loadStorefrontCatalog() {
       isDemo: false,
     })
   }
-  return { store, productsByCategory, banners }
+  return { store, productsByCategory, categories: categoryTree, banners }
 }

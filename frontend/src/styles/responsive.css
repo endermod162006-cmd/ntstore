@@ -113,6 +113,9 @@ svg {
   .category-heading { align-items: flex-start; }
   .category-heading__main { flex-wrap: wrap; }
   .category-heading h2 { overflow-wrap: anywhere; }
+  .category-subnav__pills { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .category-subnav__pills::-webkit-scrollbar { display: none; }
+  .category-pill { flex: 0 0 auto; white-space: nowrap; }
   .product-rail { overscroll-behavior-inline: contain; scroll-padding-inline: var(--page-gutter); }
   .product-card { flex-basis: clamp(9.625rem, 43vw, 11.875rem); }
   .favorite-toggle { width: 44px; height: 44px; }

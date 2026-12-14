@@ -1,0 +1,72 @@
+[
+  {
+    "slug": "ao-thun",
+    "name": "Áo thun",
+    "product_count": 0,
+    "genders": [],
+    "subcategories": []
+  },
+  {
+    "slug": "ao-so-mi",
+    "name": "Áo sơ mi",
+    "product_count": 0,
+    "genders": [],
+    "subcategories": []
+  },
+  {
+    "slug": "ao-khoac",
+    "name": "Áo khoác",
+    "product_count": 0,
+    "genders": [],
+    "subcategories": []
+  },
+  {
+    "slug": "quan-jean",
+    "name": "Quần jean",
+    "product_count": 0,
+    "genders": [],
+    "subcategories": []
+  },
+  {
+    "slug": "quan-short",
+    "name": "Quần short",
+    "product_count": 0,
+    "genders": [],
+    "subcategories": []
+  },
+  {
+    "slug": "quan-dai",
+    "name": "Quần dài & Kaki",
+    "product_count": 0,
+    "genders": [],
+    "subcategories": []
+  },
+  {
+    "slug": "vay-dam",
+    "name": "Váy / Đầm",
+    "product_count": 0,
+    "genders": [],
+    "subcategories": []
+  },
+  {
+    "slug": "do-bo-ngu",
+    "name": "Đồ bộ & Đồ ngủ",
+    "product_count": 0,
+    "genders": [],
+    "subcategories": []
+  },
+  {
+    "slug": "phu-kien",
+    "name": "Phụ kiện",
+    "product_count": 0,
+    "genders": [],
+    "subcategories": []
+  },
+  {
+    "slug": "khac",
+    "name": "Khác",
+    "product_count": 0,
+    "genders": [],
+    "subcategories": []
+  }
+]

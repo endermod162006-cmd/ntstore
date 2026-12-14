@@ -1,0 +1,1184 @@
+[
+  {
+    "id": "women-01",
+    "categorySlug": "women-vay-va-dam-dam-dai",
+    "name": "Đầm linen tay phồng thanh lịch",
+    "description": "Phần eo ôm nhẹ, chân váy xếp nhún xòe dần xuống dưới gối. Tay phồng ngắn tạo điểm nhấn ở vai.",
+    "imageAlt": "Đầm linen xanh lá nhạt, tay phồng và eo ôm",
+    "price": 399000,
+    "originalPrice": 499000,
+    "soldCount": 5300,
+    "stock": {
+      "S": 8,
+      "M": 13,
+      "L": 6
+    }
+  },
+  {
+    "id": "women-02",
+    "categorySlug": "women-ao-khoac-ao-cardigan",
+    "name": "Áo cardigan len mềm dáng rộng",
+    "description": "Áo len cổ V dáng rộng, tay dài bo cổ tay và hàng cúc sáng màu. Có thể khoác ngoài áo thun trơn.",
+    "imageAlt": "Cardigan hồng phấn đan vặn thừng, hai túi trước",
+    "price": 279000,
+    "originalPrice": 349000,
+    "soldCount": 3900,
+    "stock": {
+      "S": 11,
+      "M": 16,
+      "L": 9
+    }
+  },
+  {
+    "id": "women-03",
+    "categorySlug": "women-ao-nu-ao-so-mi",
+    "name": "Áo sơ mi nơ cổ sáng trọng",
+    "description": "Dải nơ cùng màu tạo điểm nhấn ở cổ áo. Tay dài và thân áo mềm, dễ sơ vin với chân váy cạp cao.",
+    "imageAlt": "Sơ mi trắng thắt nơ cổ phối chân váy nâu",
+    "price": 329000,
+    "originalPrice": 389000,
+    "soldCount": 2800,
+    "stock": {
+      "S": 14,
+      "M": 7,
+      "L": 12
+    }
+  },
+  {
+    "id": "women-04",
+    "categorySlug": "women-chan-vay-chan-vay-chu-a",
+    "name": "Chân váy chữ A lưng cao",
+    "description": "Cạp cao bản rộng ôm gọn phần eo. Các nếp ly đều tạo độ xòe cho gấu váy.",
+    "imageAlt": "Chân váy ngắn xếp ly màu nâu, dáng chữ A",
+    "price": 249000,
+    "originalPrice": 299000,
+    "soldCount": 2600,
+    "stock": {
+      "S": 5,
+      "M": 10,
+      "L": 15
+    }
+  },
+  {
+    "id": "women-05",
+    "categorySlug": "women-ao-khoac-ao-blazer",
+    "name": "Áo blazer nữ dáng suông",
+    "description": "Áo khoác dài tay với ve gập và hai túi trước. Dáng suông vừa qua hông, dễ phối cùng quần ống rộng.",
+    "imageAlt": "Blazer nữ màu kem, ve chữ V, dáng suông",
+    "price": 559000,
+    "originalPrice": 699000,
+    "soldCount": 2400,
+    "stock": {
+      "S": 8,
+      "M": 13,
+      "L": 6
+    }
+  },
+  {
+    "id": "women-06",
+    "categorySlug": "women-ao-khoac-ao-cardigan",
+    "name": "Áo cardigan kẻ sọc nhẹ",
+    "description": "Sọc ngang mảnh chạy từ thân áo đến hai tay. Nẹp cúc và gấu áo dệt gân màu kem.",
+    "imageAlt": "Cardigan nền kem kẻ ngang xanh đậm, cổ V",
+    "price": 299000,
+    "originalPrice": 369000,
+    "soldCount": 1900,
+    "stock": {
+      "S": 11,
+      "M": 16,
+      "L": 9
+    }
+  },
+  {
+    "id": "women-07",
+    "categorySlug": "women-vay-va-dam-dam-dai",
+    "name": "Đầm midi hoa nhí mùa hè",
+    "description": "Thân trên nhún nhẹ, chân váy xòe dưới gối. Hoa nhỏ trên nền sáng hợp với giày và túi màu trung tính.",
+    "imageAlt": "Đầm midi hai dây in hoa vàng nhạt",
+    "price": 429000,
+    "originalPrice": null,
+    "soldCount": 1500,
+    "stock": {
+      "S": 14,
+      "M": 7,
+      "L": 12
+    }
+  },
+  {
+    "id": "women-08",
+    "categorySlug": "women-ao-nu-ao-hai-day",
+    "name": "Áo kiểu cổ vuông phối nơ",
+    "description": "Áo hai dây có đường viền ren mảnh ở cổ vuông và nơ buộc sau gáy. Phối cùng quần short cạp cao cho ngày nắng.",
+    "imageAlt": "Áo hai dây màu nâu nhạt, cổ vuông viền ren",
+    "price": 269000,
+    "originalPrice": 329000,
+    "soldCount": 1100,
+    "stock": {
+      "S": 5,
+      "M": 10,
+      "L": 15
+    }
+  },
+  {
+    "id": "women-09",
+    "categorySlug": "women-ao-nu-ao-polo",
+    "name": "Áo polo nữ dệt kim tay ngắn",
+    "description": "Dáng áo gọn, nẹp ngắn dưới cổ bẻ. Có thể mặc cùng quần jeans xanh hoặc chân váy chữ A.",
+    "imageAlt": "Polo nữ trắng có cổ bẻ, tay bo nhẹ",
+    "price": 130000,
+    "originalPrice": 325000,
+    "soldCount": 0,
+    "stock": {
+      "S": 8,
+      "M": 13,
+      "L": 6
+    }
+  },
+  {
+    "id": "women-10",
+    "categorySlug": "women-ao-nu-ao-so-mi",
+    "name": "Áo chấm bi thắt nơ đen",
+    "description": "Nơ đen nổi bật trên nền chấm bi, thân áo xòe nhẹ từ eo. Phối với chân váy tối màu để làm nổi bật phần cổ.",
+    "imageAlt": "Áo nền trắng chấm bi nhỏ, nơ đen bản lớn",
+    "price": 247500,
+    "originalPrice": 495000,
+    "soldCount": 0,
+    "stock": {
+      "S": 11,
+      "M": 16,
+      "L": 9
+    }
+  },
+  {
+    "id": "women-11",
+    "categorySlug": "women-ao-nu-ao-so-mi",
+    "name": "Áo sọc xanh tay phồng phối bèo",
+    "description": "Phần tay phồng và các đường bèo dọc thân áo tạo độ bồng nhẹ. Gấu áo xòe, có thể mặc ngoài quần sáng màu.",
+    "imageAlt": "Áo xanh kẻ sọc dọc, có bèo ở thân trước",
+    "price": 182000,
+    "originalPrice": 455000,
+    "soldCount": 0,
+    "stock": {
+      "S": 14,
+      "M": 7,
+      "L": 12
+    }
+  },
+  {
+    "id": "women-12",
+    "categorySlug": "women-chan-vay-chan-vay-ngan",
+    "name": "Chân váy mini túi nơ",
+    "description": "Váy ngắn xòe nhẹ với chi tiết nơ ở túi. Sắc kem trung tính dễ kết hợp với áo họa tiết.",
+    "imageAlt": "Chân váy ngắn màu kem dáng chữ A",
+    "price": 158000,
+    "originalPrice": 395000,
+    "soldCount": 0,
+    "stock": {
+      "S": 5,
+      "M": 10,
+      "L": 15
+    }
+  },
+  {
+    "id": "women-13",
+    "categorySlug": "women-vay-va-dam-dam-ngan",
+    "name": "Đầm lụa cổ yếm in hoa",
+    "description": "Thiết kế hở vai với phần cổ yếm ôm gọn và eo nhấn nhẹ. Họa tiết hoa trải đều trên thân và chân váy.",
+    "imageAlt": "Đầm ngắn cổ yếm in hoa nhiều màu",
+    "price": 427500,
+    "originalPrice": 855000,
+    "soldCount": 0,
+    "stock": {
+      "S": 8,
+      "M": 13,
+      "L": 6
+    }
+  },
+  {
+    "id": "women-14",
+    "categorySlug": "women-vay-va-dam-dam-ngan",
+    "name": "Đầm chấm bi tay phồng",
+    "description": "Tay phồng ngắn đi cùng cổ rộng và chân váy nhún. Chấm bi đen tương phản với nền trắng.",
+    "imageAlt": "Đầm ngắn trắng chấm bi đen, viền nơ ở ngực",
+    "price": 278000,
+    "originalPrice": 695000,
+    "soldCount": 0,
+    "stock": {
+      "S": 11,
+      "M": 16,
+      "L": 9
+    }
+  },
+  {
+    "id": "women-15",
+    "categorySlug": "women-chan-vay-chan-vay-dai",
+    "name": "Chân váy maxi xòe ba tầng",
+    "description": "Các tầng vải xếp nối tạo độ rủ và chuyển động khi bước đi. Dễ kết hợp cùng áo ôm hoặc áo trễ vai.",
+    "imageAlt": "Chân váy dài màu trắng ngà với ba tầng xếp nhún",
+    "price": 222000,
+    "originalPrice": 555000,
+    "soldCount": 0,
+    "stock": {
+      "S": 14,
+      "M": 7,
+      "L": 12
+    }
+  },
+  {
+    "id": "women-16",
+    "categorySlug": "women-quan-nu-quan-short",
+    "name": "Quần short linen xếp ly",
+    "description": "Cạp cao và hai ly trước tạo độ rộng vừa phải cho ống quần. Có thể phối với áo hai dây hoặc sơ mi.",
+    "imageAlt": "Quần short nâu nhạt cạp cao có ly trước",
+    "price": 198000,
+    "originalPrice": 495000,
+    "soldCount": 0,
+    "stock": {
+      "S": 5,
+      "M": 10,
+      "L": 15
+    }
+  },
+  {
+    "id": "women-17",
+    "categorySlug": "women-chan-vay-chan-vay-dai",
+    "name": "Chân váy midi đắp chéo",
+    "description": "Vạt đắp chéo chạy từ eo xuống gấu, điểm cúc ở hông. Dáng dài qua gối phù hợp với sơ mi công sở.",
+    "imageAlt": "Chân váy màu be có vạt chéo và cúc kim loại",
+    "price": 198000,
+    "originalPrice": 495000,
+    "soldCount": 0,
+    "stock": {
+      "S": 8,
+      "M": 13,
+      "L": 6
+    }
+  },
+  {
+    "id": "women-18",
+    "categorySlug": "women-ao-nu-ao-so-mi",
+    "name": "Sơ mi lụa cổ V nhún vai",
+    "description": "Cổ chữ V mở vừa phải và phần vai nhún nhẹ. Thân áo rủ mềm, có thể sơ vin với quần tây.",
+    "imageAlt": "Sơ mi trắng ngà cổ V, tay dài",
+    "price": 182000,
+    "originalPrice": 455000,
+    "soldCount": 0,
+    "stock": {
+      "S": 11,
+      "M": 16,
+      "L": 9
+    }
+  },
+  {
+    "id": "women-19",
+    "categorySlug": "women-vay-va-dam-dam-ngan",
+    "name": "Đầm voan hoa dáng babydoll",
+    "description": "Phom rộng từ chân ngực, chân váy ngắn nhún bèo. Họa tiết hoa nhỏ phủ trên nền voan hồng.",
+    "imageAlt": "Đầm hồng hoa nhỏ, tay ngắn và gấu xếp tầng",
+    "price": 358000,
+    "originalPrice": 895000,
+    "soldCount": 0,
+    "stock": {
+      "S": 14,
+      "M": 7,
+      "L": 12
+    }
+  },
+  {
+    "id": "women-20",
+    "categorySlug": "women-vay-va-dam-dam-ngan",
+    "name": "Đầm suông đính nơ vai",
+    "description": "Thân váy suông, sát nách và có nơ lớn ở một bên vai. Hợp với sandal quai mảnh.",
+    "imageAlt": "Đầm vàng nhạt dáng ngắn, nơ lệch một bên vai",
+    "price": 262000,
+    "originalPrice": 655000,
+    "soldCount": 0,
+    "stock": {
+      "S": 5,
+      "M": 10,
+      "L": 15
+    }
+  },
+  {
+    "id": "men-01",
+    "categorySlug": "men-ao-nam-ao-polo",
+    "name": "Áo polo nam basic",
+    "description": "Polo tay ngắn, cổ bẻ và nẹp cúc cùng màu. Có thể mặc với quần kaki hoặc jeans.",
+    "imageAlt": "Áo polo xanh navy phối quần sáng màu",
+    "price": 299000,
+    "originalPrice": 379000,
+    "soldCount": 6100,
+    "stock": {
+      "M": 10,
+      "L": 15,
+      "XL": 8
+    }
+  },
+  {
+    "id": "men-02",
+    "categorySlug": "men-ao-nam-ao-so-mi",
+    "name": "Áo sơ mi nam dài tay",
+    "description": "Cổ áo gập, hàng cúc dọc thân và tay dài cài măng sét. Dáng áo gọn khi sơ vin với quần tây.",
+    "imageAlt": "Sơ mi nam dài tay màu xanh nhạt và trắng ngà",
+    "price": 329000,
+    "originalPrice": 399000,
+    "soldCount": 3700,
+    "stock": {
+      "M": 13,
+      "L": 6,
+      "XL": 11
+    }
+  },
+  {
+    "id": "men-03",
+    "categorySlug": "men-ao-khoac-ao-hoodie",
+    "name": "Áo hoodie nam form rộng",
+    "description": "Vai trễ, thân rộng và mũ có dây rút cùng màu. Túi lớn liền thân phía trước để giữ ấm tay.",
+    "imageAlt": "Hoodie xám than có dây rút và túi trước",
+    "price": 459000,
+    "originalPrice": 559000,
+    "soldCount": 3400,
+    "stock": {
+      "M": 16,
+      "L": 9,
+      "XL": 14
+    }
+  },
+  {
+    "id": "men-04",
+    "categorySlug": "men-ao-khoac-ao-bomber",
+    "name": "Áo khoác bomber nam",
+    "description": "Khóa kéo chạy dọc thân, cổ tròn thấp cùng gấu và tay bo gọn. Có thể khoác ngoài áo thun.",
+    "imageAlt": "Bomber cổ bo màu xanh đậm và kem",
+    "price": 599000,
+    "originalPrice": 749000,
+    "soldCount": 3500,
+    "stock": {
+      "M": 7,
+      "L": 12,
+      "XL": 5
+    }
+  },
+  {
+    "id": "men-05",
+    "categorySlug": "men-ao-nam-ao-len",
+    "name": "Áo len nam cổ tròn",
+    "description": "Áo len trơn có đường bo gân ở cổ, tay và gấu áo. Màu ghi dễ kết hợp cùng sơ mi trắng.",
+    "imageAlt": "Áo len ghi sáng cổ tròn, tay dài",
+    "price": 379000,
+    "originalPrice": 459000,
+    "soldCount": 2700,
+    "stock": {
+      "M": 10,
+      "L": 15,
+      "XL": 8
+    }
+  },
+  {
+    "id": "men-06",
+    "categorySlug": "men-quan-nam-quan-cargo",
+    "name": "Quần kaki nam túi hộp",
+    "description": "Ống dài dáng thẳng, có túi hộp nắp gập ở hai bên. Hợp với áo thun rộng và giày thể thao.",
+    "imageAlt": "Quần kaki xanh ô liu với hai túi hộp bên đùi",
+    "price": 399000,
+    "originalPrice": 499000,
+    "soldCount": 2100,
+    "stock": {
+      "30": 13,
+      "32": 6,
+      "34": 11
+    }
+  },
+  {
+    "id": "men-07",
+    "categorySlug": "men-ao-nam-ao-thun",
+    "name": "Áo thun cotton cổ tròn",
+    "description": "Thiết kế cotton trơn, cổ tròn ôm nhẹ và tay ngắn. Có thể mặc riêng hoặc lót trong áo khoác.",
+    "imageAlt": "Áo thun đen cổ tròn tay ngắn",
+    "price": 199000,
+    "originalPrice": null,
+    "soldCount": 1800,
+    "stock": {
+      "M": 16,
+      "L": 9,
+      "XL": 14
+    }
+  },
+  {
+    "id": "men-08",
+    "categorySlug": "men-ao-khoac-ao-khoac-jeans",
+    "name": "Áo khoác denim phối đồ",
+    "description": "Áo denim cổ bẻ, cài cúc kim loại, hai túi ngực có nắp. Dáng gọn ngang hông để phối cùng áo thun.",
+    "imageAlt": "Áo khoác jean xanh đậm hai túi ngực",
+    "price": 649000,
+    "originalPrice": 799000,
+    "soldCount": 1200,
+    "stock": {
+      "M": 7,
+      "L": 12,
+      "XL": 5
+    }
+  },
+  {
+    "id": "men-09",
+    "categorySlug": "men-ao-nam-ao-polo",
+    "name": "Áo polo nâu phối sọc ngang",
+    "description": "Các dải màu sáng và tối chia thân áo thành hai mảng. Cổ bẻ cùng tông với phần vai.",
+    "imageAlt": "Polo nâu hai tông màu với sọc ngang ngực",
+    "price": 325000,
+    "originalPrice": 650000,
+    "soldCount": 0,
+    "stock": {
+      "M": 10,
+      "L": 15,
+      "XL": 8
+    }
+  },
+  {
+    "id": "men-10",
+    "categorySlug": "men-ao-nam-ao-so-mi",
+    "name": "Sơ mi xanh nhạt họa tiết nhỏ",
+    "description": "Họa tiết nhỏ trên nền xanh nhạt tạo điểm nhấn kín đáo. Phối với quần tây sẫm màu khi đi làm.",
+    "imageAlt": "Sơ mi màu xanh phấn, tay dài cài cúc",
+    "price": 322500,
+    "originalPrice": 645000,
+    "soldCount": 0,
+    "stock": {
+      "M": 13,
+      "L": 6,
+      "XL": 11
+    }
+  },
+  {
+    "id": "men-11",
+    "categorySlug": "men-quan-nam-quan-tay",
+    "name": "Quần âu nam ống đứng",
+    "description": "Đường ly dọc trước ống tạo dáng gọn. Kết hợp với sơ mi sơ vin và giày da.",
+    "imageAlt": "Quần tây đen ống thẳng dài đến mắt cá",
+    "price": 529000,
+    "originalPrice": 595000,
+    "soldCount": 0,
+    "stock": {
+      "30": 16,
+      "32": 9,
+      "34": 14
+    }
+  },
+  {
+    "id": "men-12",
+    "categorySlug": "men-quan-nam-quan-jeans",
+    "name": "Quần jeans nam xanh đậm",
+    "description": "Thân quần có phần bạc màu nhẹ ở đùi và đầu gối. Gấu thẳng, dễ phối với giày thể thao.",
+    "imageAlt": "Quần bò dài xanh đậm với hiệu ứng bạc màu ở đùi",
+    "price": 413000,
+    "originalPrice": 590000,
+    "soldCount": 0,
+    "stock": {
+      "30": 7,
+      "32": 12,
+      "34": 5
+    }
+  },
+  {
+    "id": "men-13",
+    "categorySlug": "men-quan-nam-quan-short",
+    "name": "Quần short gió thể thao",
+    "description": "Dáng ngắn trên gối, ống rộng vừa phải để thuận tiện khi vận động. Phối với áo thun tập luyện.",
+    "imageAlt": "Quần short xanh có điểm nhấn chéo bên ống",
+    "price": 169000,
+    "originalPrice": 269000,
+    "soldCount": 0,
+    "stock": {
+      "M": 10,
+      "L": 15,
+      "XL": 8
+    }
+  },
+  {
+    "id": "men-14",
+    "categorySlug": "men-quan-nam-quan-kaki",
+    "name": "Quần kaki nam màu be",
+    "description": "Tông be sáng dễ phối với polo xanh đậm hoặc sơ mi trắng. Dáng ống gọn, dài ngang mắt cá.",
+    "imageAlt": "Quần kaki dài màu be sáng, ống gọn",
+    "price": 405300,
+    "originalPrice": 579000,
+    "soldCount": 0,
+    "stock": {
+      "30": 13,
+      "32": 6,
+      "34": 11
+    }
+  },
+  {
+    "id": "men-15",
+    "categorySlug": "men-quan-nam-quan-jogger",
+    "name": "Quần jogger nam lưng thun",
+    "description": "Lưng chun, ống thu dần xuống cổ chân. Có thể phối cùng hoodie hoặc áo thể thao.",
+    "imageAlt": "Quần jogger dài với nhiều tông xám và xanh",
+    "price": 249000,
+    "originalPrice": 449000,
+    "soldCount": 0,
+    "stock": {
+      "M": 16,
+      "L": 9,
+      "XL": 14
+    }
+  },
+  {
+    "id": "men-16",
+    "categorySlug": "men-ao-khoac-ao-khoac-gio",
+    "name": "Áo khoác gió hai lớp có mũ",
+    "description": "Hai túi hai bên thân áo, khóa kéo lên sát cổ. Phần mũ có thể tháo rời khi cần.",
+    "imageAlt": "Áo khoác gió màu be, mũ trùm và khóa giữa",
+    "price": 399000,
+    "originalPrice": 750000,
+    "soldCount": 0,
+    "stock": {
+      "M": 7,
+      "L": 12,
+      "XL": 5
+    }
+  },
+  {
+    "id": "men-17",
+    "categorySlug": "men-ao-nam-ao-thun",
+    "name": "Áo thun giữ nhiệt cổ cao",
+    "description": "Cổ đứng thấp, tay dài vừa cổ tay và thân ôm nhẹ. Dễ mặc bên trong sơ mi hoặc áo khoác.",
+    "imageAlt": "Áo dài tay màu xám, cổ đứng thấp",
+    "price": 149000,
+    "originalPrice": 249000,
+    "soldCount": 0,
+    "stock": {
+      "M": 10,
+      "L": 15,
+      "XL": 8
+    }
+  },
+  {
+    "id": "men-18",
+    "categorySlug": "men-ao-nam-ao-polo",
+    "name": "Polo nam kẻ ô vuông",
+    "description": "Đường kẻ xanh tạo các ô vuông đều trên thân và tay. Cổ áo màu trắng giúp cân bằng phần họa tiết.",
+    "imageAlt": "Polo trắng kẻ ô xanh, cổ trơn",
+    "price": 369000,
+    "originalPrice": 495000,
+    "soldCount": 0,
+    "stock": {
+      "M": 13,
+      "L": 6,
+      "XL": 11
+    }
+  },
+  {
+    "id": "men-19",
+    "categorySlug": "men-ao-nam-ao-thun",
+    "name": "Áo Henley dài tay dệt tổ ong",
+    "description": "Cổ tròn có hàng cúc ngắn để tùy chỉnh độ mở. Mặt vải dệt tổ ong tạo vân nhỏ trên nền xanh đậm.",
+    "imageAlt": "Áo xanh đậm tay dài có nẹp cúc ngắn",
+    "price": 263150,
+    "originalPrice": 277000,
+    "soldCount": 0,
+    "stock": {
+      "M": 16,
+      "L": 9,
+      "XL": 14
+    }
+  },
+  {
+    "id": "men-20",
+    "categorySlug": "men-ao-nam-ao-thun",
+    "name": "Áo dệt kim Henley tay ngắn",
+    "description": "Áo tay ngắn với nẹp cúc cùng màu, bo gấu nhẹ. Sắc kem dễ phối với quần tối màu.",
+    "imageAlt": "Áo nam trắng kem dệt kim, cổ tròn cài cúc",
+    "price": 419000,
+    "originalPrice": 527000,
+    "soldCount": 0,
+    "stock": {
+      "M": 7,
+      "L": 12,
+      "XL": 5
+    }
+  },
+  {
+    "id": "kids-01",
+    "categorySlug": "kids-be-gai-dam",
+    "name": "Đầm bé gái họa nhí",
+    "description": "Tay phồng ngắn và chân váy xếp nhún từ eo. Hoa nhỏ xen lá xanh trải đều trên nền vải sáng.",
+    "imageAlt": "Đầm hoa nhỏ hồng cam trên nền trắng ngà",
+    "price": 249000,
+    "originalPrice": 309000,
+    "soldCount": 4200,
+    "stock": {
+      "4Y": 12,
+      "6Y": 5,
+      "8Y": 10
+    }
+  },
+  {
+    "id": "kids-02",
+    "categorySlug": "kids-ao-khoac-ao-hoodie",
+    "name": "Áo hoodie bé trai hình gấu",
+    "description": "Hình gấu nổi bật phía trước, ngay trên túi lớn. Mũ liền và gấu bo cùng tông với thân áo.",
+    "imageAlt": "Hoodie nâu mật ong có hình mặt gấu",
+    "price": 279000,
+    "originalPrice": 339000,
+    "soldCount": 2900,
+    "stock": {
+      "4Y": 15,
+      "6Y": 8,
+      "8Y": 13
+    }
+  },
+  {
+    "id": "kids-03",
+    "categorySlug": "kids-ao-khoac-ao-khoac-len",
+    "name": "Áo cardigan bé gái",
+    "description": "Áo len dài tay có hàng cúc hoa và họa tiết đan mắt nhỏ. Viền lượn sóng chạy dọc gấu áo.",
+    "imageAlt": "Cardigan tím nhạt đan hoa, viền lượn sóng",
+    "price": 259000,
+    "originalPrice": 319000,
+    "soldCount": 3100,
+    "stock": {
+      "4Y": 6,
+      "6Y": 11,
+      "8Y": 16
+    }
+  },
+  {
+    "id": "kids-04",
+    "categorySlug": "kids-be-trai-ao-polo",
+    "name": "Áo polo bé trai kẻ sọc",
+    "description": "Cổ bẻ xanh đậm cùng nẹp hai cúc. Sọc ngang bản rộng chạy đều qua thân và tay áo.",
+    "imageAlt": "Polo bé trai kẻ ngang trắng và xanh navy",
+    "price": 229000,
+    "originalPrice": 279000,
+    "soldCount": 2400,
+    "stock": {
+      "4Y": 9,
+      "6Y": 14,
+      "8Y": 7
+    }
+  },
+  {
+    "id": "kids-05",
+    "categorySlug": "kids-be-gai-quan-jeans",
+    "name": "Quần yếm bé gái denim",
+    "description": "Hai dây đeo có khóa chỉnh, túi lớn giữa ngực và ống quần xắn gấu. Dễ phối với áo phông trơn.",
+    "imageAlt": "Quần yếm jean xanh có hoa nhỏ ở túi trước",
+    "price": 299000,
+    "originalPrice": 369000,
+    "soldCount": 3600,
+    "stock": {
+      "4Y": 12,
+      "6Y": 5,
+      "8Y": 10
+    }
+  },
+  {
+    "id": "kids-06",
+    "categorySlug": "kids-ao-khoac-ao-khoac-gio",
+    "name": "Áo khoác gió bé trai",
+    "description": "Áo khoác khóa kéo với đường phối màu chữ V, hai túi bên và cổ tay bo chun.",
+    "imageAlt": "Áo gió có mũ phối ba màu xanh nhạt, trắng và xanh navy",
+    "price": 319000,
+    "originalPrice": 399000,
+    "soldCount": 2200,
+    "stock": {
+      "4Y": 15,
+      "6Y": 8,
+      "8Y": 13
+    }
+  },
+  {
+    "id": "kids-07",
+    "categorySlug": "kids-be-trai-ao-thun",
+    "name": "Bộ cotton năng động cho bé",
+    "description": "Áo cổ tròn có tay phối màu và hình chú vịt ở sườn. Quần short lưng thun để bé dễ vận động.",
+    "imageAlt": "Bộ áo thun tay phối màu in vịt và quần short xám",
+    "price": 289000,
+    "originalPrice": null,
+    "soldCount": 1900,
+    "stock": {
+      "2Y": 6,
+      "3Y": 11,
+      "4Y": 16
+    }
+  },
+  {
+    "id": "kids-08",
+    "categorySlug": "kids-be-gai-dam",
+    "name": "Váy công chúa tay bèo",
+    "description": "Tay bèo nhiều lớp và nơ lớn ở eo. Chân váy xòe bằng vải tuyn, thích hợp cho buổi tiệc.",
+    "imageAlt": "Váy công chúa hồng phấn tay bèo, nơ satin và tùng xếp tầng",
+    "price": 339000,
+    "originalPrice": 419000,
+    "soldCount": 1300,
+    "stock": {
+      "4Y": 9,
+      "6Y": 14,
+      "8Y": 7
+    }
+  },
+  {
+    "id": "kids-09",
+    "categorySlug": "kids",
+    "name": "Bộ bơi liền thân xanh ngọc",
+    "description": "Bộ bơi liền thân với tay ngắn và khóa giữa. Hai ống quần dài tới đùi.",
+    "imageAlt": "Đồ bơi tay ngắn, ống lửng màu xanh ngọc",
+    "price": 247500,
+    "originalPrice": 275000,
+    "soldCount": 0,
+    "stock": {
+      "2Y": 12,
+      "3Y": 5,
+      "4Y": 10
+    }
+  },
+  {
+    "id": "kids-10",
+    "categorySlug": "kids-be-trai-ao-polo",
+    "name": "Bộ polo họa tiết ngang ngực",
+    "description": "Cổ áo và viền tay màu nâu nhạt đồng điệu với dải hoa văn trước ngực. Quần ngắn có lưng chun.",
+    "imageAlt": "Áo polo màu be có dải họa tiết, quần short đồng màu",
+    "price": 310500,
+    "originalPrice": 345000,
+    "soldCount": 0,
+    "stock": {
+      "2Y": 15,
+      "3Y": 8,
+      "4Y": 13
+    }
+  },
+  {
+    "id": "kids-11",
+    "categorySlug": "kids-be-trai-ao-polo",
+    "name": "Bộ polo tay xanh navy",
+    "description": "Cổ và tay áo xanh đậm cùng tông với quần short. Nẹp cúc ngắn giúp điều chỉnh độ mở của cổ.",
+    "imageAlt": "Áo polo trắng in họa tiết nhỏ và quần xanh đậm",
+    "price": 328500,
+    "originalPrice": 365000,
+    "soldCount": 0,
+    "stock": {
+      "2Y": 6,
+      "3Y": 11,
+      "4Y": 16
+    }
+  },
+  {
+    "id": "kids-12",
+    "categorySlug": "kids-be-gai-chan-vay",
+    "name": "Bộ polo và chân váy xếp ly",
+    "description": "Chân váy ngắn có đường viền sáng ở gấu. Áo cổ bẻ tay ngắn phối họa tiết cùng tông.",
+    "imageAlt": "Áo polo họa tiết nhỏ đi cùng chân váy màu be",
+    "price": 364500,
+    "originalPrice": 405000,
+    "soldCount": 0,
+    "stock": {
+      "2Y": 9,
+      "3Y": 14,
+      "4Y": 7
+    }
+  },
+  {
+    "id": "kids-13",
+    "categorySlug": "kids-be-gai-ao-kieu",
+    "name": "Bộ áo bèo vai và quần hồng",
+    "description": "Áo cổ tròn in hình nhỏ và có bèo ở hai vai. Gấu quần nhún nhẹ cùng màu hồng phấn.",
+    "imageAlt": "Áo trắng bèo vai, quần short hồng viền nhún",
+    "price": 166500,
+    "originalPrice": 185000,
+    "soldCount": 0,
+    "stock": {
+      "2Y": 12,
+      "3Y": 5,
+      "4Y": 10
+    }
+  },
+  {
+    "id": "kids-14",
+    "categorySlug": "kids",
+    "name": "Bộ thủy thủ xanh da trời",
+    "description": "Áo cài giữa với hình mỏ neo gần gấu. Cổ và gấu quần được nhấn bằng viền xanh.",
+    "imageAlt": "Áo trắng cổ thủy thủ với tay và quần xanh nhạt",
+    "price": 247500,
+    "originalPrice": 275000,
+    "soldCount": 0,
+    "stock": {
+      "2Y": 15,
+      "3Y": 8,
+      "4Y": 13
+    }
+  },
+  {
+    "id": "kids-15",
+    "categorySlug": "kids-be-gai-chan-vay",
+    "name": "Chân váy yếm túi trái tim",
+    "description": "Hai dây đeo bắt chéo ở lưng, hàng cúc ở giữa và túi hình trái tim hai bên. Mặc cùng áo cổ tròn sáng màu.",
+    "imageAlt": "Váy yếm đỏ rượu vang, dây đeo chéo và hai túi tim",
+    "price": 193500,
+    "originalPrice": 215000,
+    "soldCount": 0,
+    "stock": {
+      "2Y": 6,
+      "3Y": 11,
+      "4Y": 16
+    }
+  },
+  {
+    "id": "kids-16",
+    "categorySlug": "kids-be-gai-chan-vay",
+    "name": "Chân váy chữ A họa tiết nhí",
+    "description": "Chân váy cạp chun với họa tiết nhỏ trên nền kem. Dáng chữ A tạo khoảng rộng ở gấu váy.",
+    "imageAlt": "Chân váy ngắn màu kem xòe nhẹ",
+    "price": 184500,
+    "originalPrice": 205000,
+    "soldCount": 0,
+    "stock": {
+      "2Y": 9,
+      "3Y": 14,
+      "4Y": 7
+    }
+  },
+  {
+    "id": "kids-17",
+    "categorySlug": "kids-be-gai-dam",
+    "name": "Đầm trắng sát nách cổ polo",
+    "description": "Cổ áo và vòng nách có viền mảnh, thân váy suông xòe nhẹ. Phối cùng giày vải hoặc sandal.",
+    "imageAlt": "Đầm chữ A màu trắng với cổ bẻ viền tối",
+    "price": 256500,
+    "originalPrice": 285000,
+    "soldCount": 0,
+    "stock": {
+      "2Y": 12,
+      "3Y": 5,
+      "4Y": 10
+    }
+  },
+  {
+    "id": "kids-18",
+    "categorySlug": "kids-be-gai-dam",
+    "name": "Đầm hồng tay ngắn bèo gấu",
+    "description": "Tay ngắn nhún nhẹ ở vai, cổ cài cúc và gấu váy xếp bèo cùng màu.",
+    "imageAlt": "Váy hồng cổ bẻ, chân váy có tầng bèo",
+    "price": 211500,
+    "originalPrice": 235000,
+    "soldCount": 0,
+    "stock": {
+      "2Y": 15,
+      "3Y": 8,
+      "4Y": 13
+    }
+  },
+  {
+    "id": "kids-19",
+    "categorySlug": "kids",
+    "name": "Bộ nỉ raglan dài tay",
+    "description": "Áo cổ tròn tay raglan và quần dài bo nhẹ ở cổ chân. Viền cổ tay phối xanh đồng điệu với quần.",
+    "imageAlt": "Áo nỉ trắng in hình trước ngực với quần xanh nhạt",
+    "price": 337500,
+    "originalPrice": 375000,
+    "soldCount": 0,
+    "stock": {
+      "2Y": 6,
+      "3Y": 11,
+      "4Y": 16
+    }
+  },
+  {
+    "id": "kids-20",
+    "categorySlug": "kids",
+    "name": "Bộ dài tay cổ trụ viền xanh",
+    "description": "Nẹp cúc ngắn viền xanh ở cổ áo tạo điểm nhấn. Quần dài lưng thun có gấu bo gọn.",
+    "imageAlt": "Áo dài tay trắng viền xanh, quần dài xanh phấn",
+    "price": 238500,
+    "originalPrice": 265000,
+    "soldCount": 0,
+    "stock": {
+      "2Y": 9,
+      "3Y": 14,
+      "4Y": 7
+    }
+  },
+  {
+    "id": "baby-01",
+    "categorySlug": "baby-romper-jumpsuit-do-lien-than-dai",
+    "name": "Bộ body liền thân cho bé",
+    "description": "Thiết kế dài tay liền cả bàn chân. Đường cài chéo chạy từ cổ xuống một bên chân áo.",
+    "imageAlt": "Body trắng liền tất có hàng cúc chéo",
+    "price": 229000,
+    "originalPrice": 279000,
+    "soldCount": 5000,
+    "stock": {
+      "0-3M": 14,
+      "3-6M": 7,
+      "6-9M": 12
+    }
+  },
+  {
+    "id": "baby-02",
+    "categorySlug": "baby-do-so-sinh-bo-so-sinh",
+    "name": "Bộ quần áo sơ sinh cotton",
+    "description": "Áo ngắn tay cổ chữ V cài lệch, đi cùng quần lưng thun đồng màu. Hai món rời để tiện thay đồ.",
+    "imageAlt": "Bộ sơ sinh hồng nhạt gồm áo cài chéo và quần ngắn",
+    "price": 189000,
+    "originalPrice": 239000,
+    "soldCount": 3800,
+    "stock": {
+      "0-3M": 5,
+      "3-6M": 10,
+      "6-9M": 15
+    }
+  },
+  {
+    "id": "baby-03",
+    "categorySlug": "baby-romper-jumpsuit-do-lien-than-dai",
+    "name": "Body sơ sinh cổ tròn",
+    "description": "Thân áo liền quần dài, cổ tròn và hàng cúc ở giữa. Họa tiết nhỏ lệch bên ngực.",
+    "imageAlt": "Body xanh phấn cổ tròn cài giữa",
+    "price": 159000,
+    "originalPrice": 199000,
+    "soldCount": 3200,
+    "stock": {
+      "0-3M": 8,
+      "3-6M": 13,
+      "6-9M": 6
+    }
+  },
+  {
+    "id": "baby-04",
+    "categorySlug": "baby-bodysuit-bodysuit-dai-tay",
+    "name": "Áo body dài tay cho bé",
+    "description": "Hàng cúc giữa thân, ống dài và họa tiết nhỏ trên nền trắng. Phần cổ bèo màu cam tạo điểm nhấn.",
+    "imageAlt": "Body dài tay cổ bèo màu cam nhạt",
+    "price": 179000,
+    "originalPrice": 219000,
+    "soldCount": 2700,
+    "stock": {
+      "0-3M": 11,
+      "3-6M": 16,
+      "6-9M": 9
+    }
+  },
+  {
+    "id": "baby-05",
+    "categorySlug": "baby-do-so-sinh-bo-so-sinh",
+    "name": "Bộ sơ sinh 3 món cotton",
+    "description": "Áo dài tay buộc dây một bên, quần liền tất và mũ thắt nút. Cả ba món dùng chung họa tiết sao nhỏ.",
+    "imageAlt": "Bộ ba món màu kem in sao vàng gồm áo, quần và mũ",
+    "price": 259000,
+    "originalPrice": null,
+    "soldCount": 3000,
+    "stock": {
+      "0-3M": 14,
+      "3-6M": 7,
+      "6-9M": 12
+    }
+  },
+  {
+    "id": "baby-06",
+    "categorySlug": "baby",
+    "name": "Chăn ủ sơ sinh cao cấp",
+    "description": "Chăn có viền xanh, một góc may thành mũ và hai vạt gập chéo. Nền trắng in họa tiết nhỏ.",
+    "imageAlt": "Chăn ủ trắng viền xanh nhạt có góc trùm đầu",
+    "price": 299000,
+    "originalPrice": 369000,
+    "soldCount": 2800,
+    "stock": {
+      "OS": 5
+    }
+  },
+  {
+    "id": "baby-07",
+    "categorySlug": "baby",
+    "name": "Mũ cotton mềm cho trẻ sơ sinh",
+    "description": "Mũ dáng tròn, vành gập cùng màu và có chi tiết nhỏ ở giữa trán. Dễ phối với bộ sơ sinh màu sáng.",
+    "imageAlt": "Mũ tròn sơ sinh màu hồng phấn",
+    "price": 89000,
+    "originalPrice": 109000,
+    "soldCount": 1800,
+    "stock": {
+      "OS": 8
+    }
+  },
+  {
+    "id": "baby-08",
+    "categorySlug": "baby",
+    "name": "Bộ bao tay và vớ cotton",
+    "description": "Bộ bốn chiếc gồm một đôi bao tay và một đôi vớ. Cổ bo nhẹ, phần đầu tròn cùng màu hồng phấn.",
+    "imageAlt": "Đôi bao tay và vớ sơ sinh màu hồng",
+    "price": 79000,
+    "originalPrice": null,
+    "soldCount": 1400,
+    "stock": {
+      "OS": 11
+    }
+  },
+  {
+    "id": "baby-09",
+    "categorySlug": "baby",
+    "name": "Yếm tam giác xanh nhạt",
+    "description": "Yếm có phần trước hình tam giác, góc dưới bo tròn và nhãn nhỏ ở một bên.",
+    "imageAlt": "Yếm vải xanh da trời dáng tam giác",
+    "price": 49500,
+    "originalPrice": 55000,
+    "soldCount": 0,
+    "stock": {
+      "OS": 14
+    }
+  },
+  {
+    "id": "baby-10",
+    "categorySlug": "baby",
+    "name": "Mũ nỉ tai gấu hồng trắng",
+    "description": "Hai tai nhỏ ở đỉnh mũ và vành gập màu hồng tạo điểm nhấn trên nền nỉ trắng.",
+    "imageAlt": "Mũ trắng vành hồng có hai tai tròn",
+    "price": 67500,
+    "originalPrice": 75000,
+    "soldCount": 0,
+    "stock": {
+      "OS": 5
+    }
+  },
+  {
+    "id": "baby-11",
+    "categorySlug": "baby",
+    "name": "Khăn tắm bốn lớp 90 × 90 cm",
+    "description": "Khăn tắm vuông bốn lớp, kích thước 90 × 90 cm. Viền sáng chạy quanh bốn cạnh.",
+    "imageAlt": "Khăn vuông màu xanh phấn có viền trắng",
+    "price": 292500,
+    "originalPrice": 325000,
+    "soldCount": 0,
+    "stock": {
+      "OS": 8
+    }
+  },
+  {
+    "id": "baby-12",
+    "categorySlug": "baby-bodysuit-bodysuit-ngan-tay",
+    "name": "Body cổ polo viền bèo",
+    "description": "Họa tiết nhỏ màu xanh và nâu trên nền kem. Viền bèo quanh ống chân cùng tông với cổ áo.",
+    "imageAlt": "Body ngắn tay màu kem có cổ bẻ và viền bèo",
+    "price": 238500,
+    "originalPrice": 265000,
+    "soldCount": 0,
+    "stock": {
+      "0-3M": 11,
+      "3-6M": 16,
+      "6-9M": 9
+    }
+  },
+  {
+    "id": "baby-13",
+    "categorySlug": "baby-romper-jumpsuit-do-lien-than-ngan",
+    "name": "Body đùi cổ polo",
+    "description": "Cổ bẻ có đường viền tối, thân cài giữa và hai ống ngắn. Tay áo nhấn viền cùng màu cổ.",
+    "imageAlt": "Body ngắn tay liền quần đùi, in họa tiết nhỏ",
+    "price": 256500,
+    "originalPrice": 285000,
+    "soldCount": 0,
+    "stock": {
+      "0-3M": 14,
+      "3-6M": 7,
+      "6-9M": 12
+    }
+  },
+  {
+    "id": "baby-14",
+    "categorySlug": "baby-do-so-sinh-bo-so-sinh",
+    "name": "Bộ cài chéo vàng nhạt",
+    "description": "Áo cài lệch một bên, tay raglan và họa tiết nhỏ trước ngực. Quần lưng thun cùng màu tay áo.",
+    "imageAlt": "Áo tay ngắn phối vàng nhạt với quần short vàng",
+    "price": 202500,
+    "originalPrice": 225000,
+    "soldCount": 0,
+    "stock": {
+      "0-3M": 5,
+      "3-6M": 10,
+      "6-9M": 15
+    }
+  },
+  {
+    "id": "baby-15",
+    "categorySlug": "baby-do-so-sinh-bo-so-sinh",
+    "name": "Bộ nỉ bông cổ bèo",
+    "description": "Cổ áo viền bèo, thân áo có sọc ngang nhỏ. Quần hồng phối chi tiết nhún ở gấu.",
+    "imageAlt": "Áo nỉ sọc mảnh cài chéo và quần hồng dài",
+    "price": 292500,
+    "originalPrice": 325000,
+    "soldCount": 0,
+    "stock": {
+      "0-3M": 8,
+      "3-6M": 13,
+      "6-9M": 6
+    }
+  },
+  {
+    "id": "baby-16",
+    "categorySlug": "baby",
+    "name": "Yếm tròn buộc dây",
+    "description": "Phần trước bo tròn, có đường phân màu ngang và hai dây buộc phía sau cổ.",
+    "imageAlt": "Yếm nỉ trắng kem có dây buộc và mảng vải be",
+    "price": 62100,
+    "originalPrice": 69000,
+    "soldCount": 0,
+    "stock": {
+      "OS": 11
+    }
+  },
+  {
+    "id": "baby-17",
+    "categorySlug": "baby",
+    "name": "Chăn hai lớp chấm nhỏ",
+    "description": "Chăn hai lớp với viền bo gọn và họa tiết rải đều. Có thể gấp gọn khi mang theo.",
+    "imageAlt": "Chăn chữ nhật màu sáng in chấm nhỏ",
+    "price": 355500,
+    "originalPrice": 395000,
+    "soldCount": 0,
+    "stock": {
+      "OS": 14
+    }
+  },
+  {
+    "id": "baby-18",
+    "categorySlug": "baby-bodysuit-bodysuit-dai-tay",
+    "name": "Body dài tay họa tiết ô tô",
+    "description": "Thân liền quần, cúc cài phía trước và tay dài màu hồng. Gấu chân bo đồng màu tay áo.",
+    "imageAlt": "Body trắng tay hồng nhạt có hình xe trước ngực",
+    "price": 243000,
+    "originalPrice": 270000,
+    "soldCount": 0,
+    "stock": {
+      "0-3M": 5,
+      "3-6M": 10,
+      "6-9M": 15
+    }
+  },
+  {
+    "id": "baby-19",
+    "categorySlug": "baby",
+    "name": "Bao tay và bao chân xanh phấn",
+    "description": "Bộ gồm hai đôi đồng màu, mỗi chiếc có họa tiết nhỏ và phần cổ co giãn.",
+    "imageAlt": "Bộ bao tay và bao chân xanh nhạt có cổ bo",
+    "price": 67500,
+    "originalPrice": 75000,
+    "soldCount": 0,
+    "stock": {
+      "OS": 8
+    }
+  },
+  {
+    "id": "baby-20",
+    "categorySlug": "baby-do-so-sinh-bo-so-sinh",
+    "name": "Bộ dài tay vàng kem cài chéo",
+    "description": "Áo cổ chữ V, tay dài và nẹp cài lệch viền vàng. Quần đồng bộ có cạp chun và ống bo nhẹ.",
+    "imageAlt": "Áo trắng viền vàng có hình mặt trời, quần dài vàng nhạt",
+    "price": 193500,
+    "originalPrice": 215000,
+    "soldCount": 0,
+    "stock": {
+      "0-3M": 11,
+      "3-6M": 16,
+      "6-9M": 9
+    }
+  }
+]

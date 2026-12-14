@@ -87,12 +87,9 @@ Deno.serve(async (request) => {
     return safeError('Không thể tạo cửa hàng.', 500)
   }
 
-  const { error: categorySeedError } = await admin.from('categories').insert([
-    { store_id: store.id, name: 'Thời trang nữ', slug: 'women' },
-    { store_id: store.id, name: 'Thời trang nam', slug: 'men' },
-    { store_id: store.id, name: 'Dành cho trẻ em', slug: 'kids' },
-    { store_id: store.id, name: 'Đồ sơ sinh', slug: 'baby' },
-  ])
+  const { error: categorySeedError } = await admin.rpc('seed_fixed_categories', {
+    _store_id: store.id,
+  })
   if (categorySeedError) {
     await admin.from('stores').delete().eq('id', store.id)
     await releaseClaim()

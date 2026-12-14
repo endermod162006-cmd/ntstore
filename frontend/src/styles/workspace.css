@@ -115,6 +115,19 @@
 .commerce-sku-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-secondary); font-size: 12px; }
 .commerce-sku-chip strong { color: var(--accent-hover); }
 .commerce-sku-chip small { color: var(--text-secondary); }
+.category-admin-search { width: min(100%, 300px); min-height: 40px; padding: 0 12px; border: 1px solid var(--border-control); border-radius: 10px; background: var(--surface-card); color: var(--text-primary); font: inherit; font-size: 13px; }
+.category-admin-search:focus { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.category-admin-tree { display: grid; gap: 16px; }
+.category-admin-branch { max-width: none; margin-top: 0; }
+.category-admin-branch__head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border-subtle); }
+.category-admin-branch__head > div:first-child { display: grid; gap: 3px; }
+.category-admin-branch__head strong { font-family: Manrope, 'DM Sans', sans-serif; font-size: 17px; }
+.category-admin-branch__head small { color: var(--text-secondary); font-size: 12px; }
+.category-admin-groups { display: grid; gap: 14px; margin-top: 14px; }
+.category-admin-group { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-primary); }
+.category-admin-group__title { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.category-admin-group__title span { color: var(--text-secondary); font-size: 11px; }
+.category-admin-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .staff-edit-form { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
 .report-filter { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; gap: 14px; }
 .commerce-form-wide { grid-column: 1 / -1; }

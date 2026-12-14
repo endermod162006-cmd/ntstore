@@ -47,7 +47,9 @@ export function isValidProductCode(value) {
  * Generate a unique store product code like NU-ATB-01 or NAM-PL-02.
  */
 export function buildProductCode({ categorySlug = '', productName = '', existingCodes = [] } = {}) {
-  const prefix = CATEGORY_PREFIX[String(categorySlug).toLowerCase()] || normalizeCodeSegment(categorySlug, 4) || 'SP'
+  const normalizedSlug = String(categorySlug).trim().toLowerCase()
+  const rootSlug = normalizedSlug.split('-')[0]
+  const prefix = CATEGORY_PREFIX[normalizedSlug] || CATEGORY_PREFIX[rootSlug] || normalizeCodeSegment(categorySlug, 4) || 'SP'
   const words = normalizeCodeSegment(productName, 60)
     .split('-')
     .filter(Boolean)

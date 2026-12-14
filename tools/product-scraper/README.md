@@ -2,6 +2,12 @@
 
 Bộ công cụ Python gồm **2 bước** để thu thập dữ liệu sản phẩm quần áo công khai từ các shop thời trang online và chuẩn hóa thành bộ dữ liệu mẫu mang thương hiệu **T-clothes** (chỉ dùng cho website demo, **không dùng thương mại**).
 
+## Danh mục demo ngày 14/12/2026
+
+[Bảng đối chiếu 80 sản phẩm](catalog-2026-12-14.csv) ghi nguồn ảnh, prompt ImageGen, giá bán, cách tính giảm giá và tồn mẫu ban đầu theo cỡ. 32 mẫu cũ giữ giá. Trong 48 mẫu mới, 24 mẫu dùng giá bán và giá gốc trên trang nguồn, 24 mẫu chỉ có một mức giá nên áp dụng giảm 10% cho demo. Cỡ và số lượng là dữ liệu mô phỏng tại T-clothes. Ảnh tham khảo từ bên thứ ba chỉ dùng cho đồ án, cần xác minh quyền trước khi sử dụng thương mại.
+
+Storefront có cấu hình Supabase đọc dữ liệu từ database và bucket `product-images`. Quản lý tồn theo SKU trong trang quản trị. Bản development không cấu hình Supabase dùng `frontend/src/data/demoCatalog.json` và `frontend/public/catalog/`. Tệp CSV là bản ghi ban đầu, không dùng để đặt lại số tồn sau khi phát sinh đơn hàng.
+
 ## Cấu trúc thư mục
 
 ```text

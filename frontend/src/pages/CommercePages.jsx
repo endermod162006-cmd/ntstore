@@ -74,6 +74,34 @@ export function ProductsManager() {
     [data.products],
   )
   const categorySlugFor = (categoryId) => data.categories.find((category) => category.id === categoryId)?.slug || ''
+  const categorySelectGroups = useMemo(() => {
+    const active = data.categories.filter((category) => category.is_active)
+    const byId = new Map(active.map((category) => [category.id, category]))
+    const roots = active.filter((category) => category.level === 1 || !category.parent_id)
+    const level2 = active.filter((category) => category.level === 2)
+    const level3 = active.filter((category) => category.level === 3)
+    if (!level3.length) {
+      return [{ key: 'all', label: 'Danh mục', items: active }]
+    }
+    const groups = level2.map((group) => {
+      const root = byId.get(group.parent_id)
+      const items = level3.filter((item) => item.parent_id === group.id)
+      return {
+        key: group.id,
+        label: root ? `${root.name} › ${group.name}` : group.name,
+        items,
+      }
+    }).filter((group) => group.items.length > 0)
+    const currentEditingCategory = active.find((category) => category.id === values.categoryId)
+    if (currentEditingCategory && currentEditingCategory.level !== 3) {
+      groups.unshift({
+        key: 'root-legacy',
+        label: 'Danh mục gốc (đang gán)',
+        items: roots.filter((root) => root.id === currentEditingCategory.id),
+      })
+    }
+    return groups
+  }, [data.categories, values.categoryId])
 
   const refresh = async () => {
     if (!auth.storeId) { setLoading(false); setFailed(true); return }
@@ -85,7 +113,9 @@ export function ProductsManager() {
   useEffect(() => { void refresh() }, [auth.storeId])
 
   const openCreateForm = () => {
-    const firstCategory = data.categories.find((category) => category.is_active) || data.categories[0]
+    const firstCategory = data.categories.find((category) => category.is_active && category.level === 3)
+      || data.categories.find((category) => category.is_active)
+      || data.categories[0]
     const categoryId = firstCategory?.id || ''
     const suggestedCode = buildProductCode({
       categorySlug: firstCategory?.slug || '',
@@ -309,7 +339,7 @@ export function ProductsManager() {
               </button>
             </div>
             <AuthField id="product-slug" label="Slug" value={values.slug} onChange={(event) => setValues((old) => ({ ...old, slug: event.target.value }))} required pattern="[a-z0-9]+(-[a-z0-9]+)*" />
-            <label className="field"><span className="field__label">Danh mục</span><select value={values.categoryId} onChange={(event) => {
+            <label className="field"><span className="field__label">Loại sản phẩm (danh mục cố định)</span><select value={values.categoryId} onChange={(event) => {
               const nextCategoryId = event.target.value
               setValues((old) => ({
                 ...old,
@@ -318,7 +348,7 @@ export function ProductsManager() {
                   ? buildProductCode({ categorySlug: categorySlugFor(nextCategoryId), productName: old.name, existingCodes: existingProductCodes })
                   : old.productCode,
               }))
-            }} required><option value="">Chọn danh mục</option>{data.categories.filter((category) => category.is_active).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+            }} required><option value="">Chọn loại sản phẩm</option>{categorySelectGroups.map((group) => <optgroup key={group.key} label={group.label}>{group.items.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</optgroup>)}</select></label>
             <AuthField id="product-price" label="Giá bán (₫)" type="number" min="1" step="1000" value={values.price} onChange={(event) => setValues((old) => ({ ...old, price: event.target.value }))} required disabled={editing && !canChangePrice} />
             <AuthField id="product-compare-price" label="Giá niêm yết (₫)" type="number" min={values.price || '1'} step="1000" value={values.compareAtPrice} onChange={(event) => setValues((old) => ({ ...old, compareAtPrice: event.target.value }))} disabled={editing && !canChangePrice} />
             <label className="field"><span className="field__label">Trạng thái</span><select value={values.status} onChange={(event) => setValues((old) => ({ ...old, status: event.target.value }))}><option value="DRAFT">Bản nháp</option><option value="PUBLISHED">Đang đăng</option>{auth.hasPermission(PERMISSION.productArchive) && <option value="ARCHIVED">Đã lưu trữ</option>}</select></label>
@@ -376,7 +406,7 @@ export function ProductsManager() {
           <Status value={variantStatus} />
           <div className="commerce-form-actions"><button className="button button--outline" type="submit" disabled={saving}><Plus size={15} /> Thêm SKU</button></div>
         </form>}
-        {data.products.length ? <div className="commerce-record-list">{data.products.map((product) => <article className="commerce-record" key={product.id}><div className="commerce-record__main commerce-record__main--with-thumb">{product.images?.[0]?.url && <img className="commerce-product-thumb" src={product.images[0].url} alt={product.images[0].alt_text || product.name} />}<div className="commerce-record__copy"><strong>{product.name} {product.product_code && <span className="commerce-pill">{product.product_code}</span>}</strong><span>{product.category?.name || 'Chưa phân loại'} · {product.slug}</span><span>{formatPrice(Number(product.price))} · {product.status === 'PUBLISHED' ? 'Đang đăng' : product.status === 'ARCHIVED' ? 'Đã lưu trữ' : 'Bản nháp'}</span><small>{product.variants.length ? `SKU: ${product.variants.map((variant) => variant.sku).join(', ')}` : '0 SKU'} · {product.images?.length ? `${product.images.length} ảnh` : 'Chưa có ảnh'} · {product.description || 'Chưa có mô tả'}</small></div></div>{canUpdate && <button className="button button--outline" type="button" onClick={() => startEdit(product)}>Chỉnh sửa</button>}</article>)}</div> : <div className="workspace-panel commerce-empty"><PackageCheck size={23} /><p>Chưa có sản phẩm. Tạo sản phẩm và SKU để bắt đầu.</p></div>}
+        {data.products.length ? <div className="commerce-record-list">{data.products.map((product) => <article className="commerce-record" key={product.id}><div className="commerce-record__main commerce-record__main--with-thumb">{product.images?.[0]?.url && <img className="commerce-product-thumb" src={product.images[0].url} alt={product.images[0].alt_text || product.name} />}<div className="commerce-record__copy"><strong>{product.name} {product.product_code && <span className="commerce-pill">{product.product_code}</span>}</strong><span>{product.categoryPath || product.category?.name || 'Chưa phân loại'} · {product.slug}</span><span>{formatPrice(Number(product.price))} · {product.status === 'PUBLISHED' ? 'Đang đăng' : product.status === 'ARCHIVED' ? 'Đã lưu trữ' : 'Bản nháp'}</span><small>{product.variants.length ? `SKU: ${product.variants.map((variant) => variant.sku).join(', ')}` : '0 SKU'} · {product.images?.length ? `${product.images.length} ảnh` : 'Chưa có ảnh'} · {product.description || 'Chưa có mô tả'}</small></div></div>{canUpdate && <button className="button button--outline" type="button" onClick={() => startEdit(product)}>Chỉnh sửa</button>}</article>)}</div> : <div className="workspace-panel commerce-empty"><PackageCheck size={23} /><p>Chưa có sản phẩm. Tạo sản phẩm và SKU để bắt đầu.</p></div>}
       </>}
     </section>
   )
@@ -388,7 +418,8 @@ export function CategoriesManager() {
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [editing, setEditing] = useState(null)
-  const [values, setValues] = useState({ name: '', slug: '', description: '', isActive: true })
+  const [search, setSearch] = useState('')
+  const [values, setValues] = useState({ name: '', slug: '', description: '', isActive: true, isFixed: true })
   const [status, setStatus] = useState(null)
   const [saving, setSaving] = useState(false)
   const refresh = async () => {
@@ -398,19 +429,118 @@ export function CategoriesManager() {
     finally { setLoading(false) }
   }
   useEffect(() => { if (auth.storeId) void refresh(); else setLoading(false) }, [auth.storeId])
-  const edit = (item) => { setEditing(item.id); setValues({ name: item.name, slug: item.slug, description: item.description, isActive: item.is_active }); setStatus(null) }
+  const edit = (item) => {
+    setEditing(item.id)
+    setValues({
+      name: item.name,
+      slug: item.slug,
+      description: item.description || '',
+      isActive: item.is_active,
+      isFixed: Boolean(item.is_fixed),
+    })
+    setStatus(null)
+  }
   const submit = async (event) => {
     event.preventDefault(); setSaving(true); setStatus(null)
     try {
-      await saveCategory(auth.storeId, values, editing)
-      setStatus({ type: 'success', message: 'Đã lưu danh mục.' }); setEditing(null); setValues({ name: '', slug: '', description: '', isActive: true }); await refresh()
-    } catch { setStatus({ type: 'error', message: 'Không thể lưu danh mục. Kiểm tra slug duy nhất trong cửa hàng.' }) }
+      await saveCategory(auth.storeId, values, editing, { fixedOnly: values.isFixed })
+      setStatus({ type: 'success', message: 'Đã cập nhật mô tả danh mục.' }); setEditing(null); setValues({ name: '', slug: '', description: '', isActive: true, isFixed: true }); await refresh()
+    } catch { setStatus({ type: 'error', message: 'Không thể cập nhật danh mục. Cấu trúc danh mục cố định được khóa ở máy chủ.' }) }
     finally { setSaving(false) }
   }
-  return <section className="workspace-page"><span className="workspace-kicker">Catalog cửa hàng</span><h1>Danh mục</h1><p className="workspace-lead">Danh mục được quản lý trong phạm vi cửa hàng hiện tại.</p>{loading ? <Loading /> : failed ? <DataError onRetry={refresh} /> : <>
-    <form className="workspace-panel commerce-editor" onSubmit={submit}><h2>{editing ? 'Chỉnh sửa danh mục' : 'Tạo danh mục'}</h2><div className="commerce-form-grid"><AuthField id="category-name" label="Tên danh mục" value={values.name} onChange={(event) => setValues((old) => ({ ...old, name: event.target.value, slug: editing ? old.slug : slugFromName(event.target.value) }))} required maxLength={120} /><AuthField id="category-slug" label="Slug" value={values.slug} onChange={(event) => setValues((old) => ({ ...old, slug: event.target.value }))} required pattern="[a-z0-9]+(-[a-z0-9]+)*" /><label className="field commerce-form-wide"><span className="field__label">Mô tả</span><textarea value={values.description} onChange={(event) => setValues((old) => ({ ...old, description: event.target.value }))} maxLength={1000} rows={2} /></label><label className="commerce-checkbox"><input type="checkbox" checked={values.isActive} onChange={(event) => setValues((old) => ({ ...old, isActive: event.target.checked }))} /> Hiển thị danh mục</label></div><Status value={status} /><div className="commerce-form-actions"><button className="button button--primary" disabled={saving}><Save size={16} /> Lưu danh mục</button>{editing && <button type="button" className="button button--outline" onClick={() => { setEditing(null); setValues({ name: '', slug: '', description: '', isActive: true }) }}>Hủy</button>}</div></form>
-    <div className="commerce-record-list">{items.map((item) => <article className="commerce-record" key={item.id}><div className="commerce-record__main"><strong>{item.name}</strong><span>/{item.slug} · {item.is_active ? 'Đang hiển thị' : 'Đã ẩn'}</span><small>{item.description || 'Chưa có mô tả'}</small></div><button className="button button--outline" type="button" onClick={() => edit(item)}>Chỉnh sửa</button></article>)}{!items.length && <p className="workspace-notice">Chưa có danh mục.</p>}</div>
-  </>}</section>
+
+  const normalizedQuery = search.trim().toLocaleLowerCase('vi')
+  const roots = useMemo(() => items.filter((item) => item.level === 1 || !item.parent_id), [items])
+  const groups = useMemo(() => items.filter((item) => item.level === 2), [items])
+  const productTypes = useMemo(() => items.filter((item) => item.level === 3), [items])
+  const filteredRoots = useMemo(() => {
+    return roots.map((root) => {
+      const childGroups = groups.filter((group) => group.parent_id === root.id).map((group) => {
+        const leafItems = productTypes.filter((leaf) => leaf.parent_id === group.id)
+        const matchingLeaves = !normalizedQuery
+          ? leafItems
+          : leafItems.filter((leaf) => `${root.name} ${group.name} ${leaf.name} ${leaf.slug}`.toLocaleLowerCase('vi').includes(normalizedQuery))
+        const groupMatched = !normalizedQuery || `${root.name} ${group.name} ${group.slug}`.toLocaleLowerCase('vi').includes(normalizedQuery)
+        return { ...group, items: groupMatched && !matchingLeaves.length ? leafItems : matchingLeaves }
+      }).filter((group) => group.items.length > 0 || (!normalizedQuery && root))
+      return { ...root, groups: childGroups }
+    }).filter((root) => root.groups.length > 0 || !normalizedQuery)
+  }, [roots, groups, productTypes, normalizedQuery])
+
+  return (
+    <section className="workspace-page">
+      <span className="workspace-kicker">Catalog cửa hàng</span>
+      <h1>Danh mục cố định</h1>
+      <p className="workspace-lead">Hệ thống sử dụng cấu trúc phân cấp cố định trên cả local và Supabase: {roots.length} danh mục chính · {groups.length} nhóm loại đồ · {productTypes.length} loại sản phẩm. Cấu trúc và tên được khóa tại database để đồng bộ toàn bộ website.</p>
+      {loading ? <Loading /> : failed ? <DataError onRetry={refresh} /> : <>
+        <Status value={status} />
+        {editing && (
+          <form className="workspace-panel commerce-editor" onSubmit={submit}>
+            <h2>Cập nhật mô tả danh mục</h2>
+            <div className="commerce-form-grid">
+              <AuthField id="category-name" label="Tên danh mục (cố định)" value={values.name} onChange={() => {}} disabled />
+              <AuthField id="category-slug" label="Slug (cố định)" value={values.slug} onChange={() => {}} disabled />
+              <label className="field commerce-form-wide">
+                <span className="field__label">Mô tả hiển thị</span>
+                <textarea value={values.description} onChange={(event) => setValues((old) => ({ ...old, description: event.target.value }))} maxLength={1000} rows={2} />
+              </label>
+            </div>
+            <div className="commerce-form-actions">
+              <button className="button button--primary" disabled={saving}><Save size={16} /> Lưu mô tả</button>
+              <button type="button" className="button button--outline" onClick={() => { setEditing(null); setValues({ name: '', slug: '', description: '', isActive: true, isFixed: true }) }}>Hủy</button>
+            </div>
+          </form>
+        )}
+
+        <div className="commerce-toolbar">
+          <span>Tổng cộng: <strong>{roots.length}</strong> danh mục chính · <strong>{groups.length}</strong> nhóm · <strong>{productTypes.length}</strong> loại sản phẩm</span>
+          <input
+            type="search"
+            className="category-admin-search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Lọc nhanh loại sản phẩm..."
+            aria-label="Lọc nhanh loại sản phẩm"
+          />
+        </div>
+
+        <div className="category-admin-tree">
+          {filteredRoots.map((root) => (
+            <section className="workspace-panel category-admin-branch" key={root.id}>
+              <header className="category-admin-branch__head">
+                <div>
+                  <strong>{root.name}</strong>
+                  <small>/{root.slug} · {root.groups.length} nhóm · {root.groups.reduce((sum, group) => sum + group.items.length, 0)} loại sản phẩm</small>
+                </div>
+                <div className="commerce-form-actions">
+                  {root.is_fixed && <span className="commerce-pill">Cố định</span>}
+                  <button className="button button--outline" type="button" onClick={() => edit(root)}>Sửa mô tả</button>
+                </div>
+              </header>
+              <div className="category-admin-groups">
+                {root.groups.map((group) => (
+                  <div className="category-admin-group" key={group.id}>
+                    <div className="category-admin-group__title">
+                      <strong>{group.name}</strong>
+                      <span>{group.items.length} loại</span>
+                    </div>
+                    <div className="category-admin-chips">
+                      {group.items.map((leaf) => (
+                        <span className="commerce-sku-chip" key={leaf.id} title={`/${leaf.slug}`}>
+                          <strong>{leaf.name}</strong>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+          {!filteredRoots.length && <p className="workspace-notice">Không tìm thấy loại sản phẩm phù hợp với “{search}”.</p>}
+        </div>
+      </>}
+    </section>
+  )
 }
 
 export function InventoryManager() {

@@ -16,20 +16,24 @@ export function resolveProductImageUrl(path) {
 
 export async function listCategories(storeId) {
   const { data, error } = await client().from('categories')
-    .select('id, store_id, name, slug, description, is_active, created_at')
+    .select('id, store_id, parent_id, name, slug, description, level, sort_order, is_active, is_fixed, created_at')
     .eq('store_id', storeId)
-    .order('name')
+    .order('level', { ascending: true })
+    .order('sort_order', { ascending: true })
+    .order('name', { ascending: true })
   if (error) throw error
   return data || []
 }
 
-export async function saveCategory(storeId, values, categoryId = null) {
-  const payload = {
-    name: values.name.trim(),
-    slug: values.slug.trim().toLowerCase(),
-    description: values.description.trim(),
-    is_active: values.isActive,
-  }
+export async function saveCategory(storeId, values, categoryId = null, { fixedOnly = false } = {}) {
+  const payload = fixedOnly
+    ? { description: values.description.trim() }
+    : {
+        name: values.name.trim(),
+        slug: values.slug.trim().toLowerCase(),
+        description: values.description.trim(),
+        is_active: values.isActive,
+      }
   const result = categoryId
     ? await client().from('categories').update(payload).eq('id', categoryId)
     : await client().from('categories').insert({ ...payload, store_id: storeId })
@@ -63,6 +67,17 @@ export async function listManagedProducts(storeId) {
     images = imageResult.data || []
   }
   const categoryById = new Map(categories.map((category) => [category.id, category]))
+  const formatCategoryPath = (categoryId) => {
+    const names = []
+    let current = categoryById.get(categoryId)
+    let depth = 0
+    while (current && depth < 4) {
+      names.unshift(current.name)
+      current = current.parent_id ? categoryById.get(current.parent_id) : null
+      depth += 1
+    }
+    return names.join(' › ')
+  }
   const variantsByProduct = new Map()
   for (const variant of variants) {
     const group = variantsByProduct.get(variant.product_id) || []
@@ -81,6 +96,7 @@ export async function listManagedProducts(storeId) {
     products: (products || []).map((product) => ({
       ...product,
       category: categoryById.get(product.category_id),
+      categoryPath: formatCategoryPath(product.category_id),
       variants: variantsByProduct.get(product.id) || [],
       images: imagesByProduct.get(product.id) || [],
     })),

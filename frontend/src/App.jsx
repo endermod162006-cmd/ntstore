@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Baby,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Flower2,
@@ -20,7 +21,8 @@ import {
 } from 'lucide-react'
 import AuthPage from './components/AuthPage'
 import { BrandLogoWordmark } from './components/BrandMark'
-import { categories, formatPrice, formatSold, productsByCategory } from './data/products'
+import { categoryTree as defaultCategoryTree, formatPrice, formatSold, productsByCategory } from './data/products'
+import { productMatchesCategoryFilter } from './data/categories'
 import { AuthLoadingState, ProtectedRoute } from './auth/ProtectedRoute'
 import { PERMISSION, hasPermission, safeInternalPath } from './auth/permissions'
 import { useAuth } from './auth/AuthProvider'
@@ -129,17 +131,114 @@ function SearchBar({ value, onChange, onSubmit, compact = false }) {
   )
 }
 
-function Header({ query, setQuery, onSearch, favoriteCount, cartCount, onDialog, onCategoryNavigate, onNavigateAuth, onAccountNavigate, onHome, canFavorite, canCart, accountLabel }) {
+function Header({
+  categoryTree,
+  query,
+  setQuery,
+  onSearch,
+  favoriteCount,
+  cartCount,
+  onDialog,
+  onCategoryNavigate,
+  onAccountNavigate,
+  onHome,
+  canFavorite,
+  canCart,
+  accountLabel,
+}) {
+  const [openRootId, setOpenRootId] = useState(null)
+  const [hoveredGroupId, setHoveredGroupId] = useState(null)
+  const closeTimerRef = useRef(null)
+  const headerRef = useRef(null)
+
+  const activeRoot = useMemo(
+    () => categoryTree.find((category) => category.id === openRootId) || null,
+    [categoryTree, openRootId],
+  )
+  const activeGroup = useMemo(
+    () => activeRoot?.groups?.find((group) => group.id === hoveredGroupId) || activeRoot?.groups?.[0] || null,
+    [activeRoot, hoveredGroupId],
+  )
+
+  const cancelCloseMenu = () => {
+    if (closeTimerRef.current) {
+      window.clearTimeout(closeTimerRef.current)
+      closeTimerRef.current = null
+    }
+  }
+
+  const closeMenuNow = () => {
+    cancelCloseMenu()
+    setOpenRootId(null)
+    setHoveredGroupId(null)
+  }
+
+  const scheduleCloseMenu = () => {
+    cancelCloseMenu()
+    closeTimerRef.current = window.setTimeout(() => {
+      setOpenRootId(null)
+      setHoveredGroupId(null)
+    }, 150)
+  }
+
+  const openRootMenu = (category) => {
+    cancelCloseMenu()
+    setOpenRootId(category.id)
+    setHoveredGroupId((current) => (
+      category.groups?.some((group) => group.id === current)
+        ? current
+        : (category.groups?.[0]?.id || null)
+    ))
+  }
+
+  useEffect(() => () => cancelCloseMenu(), [])
+
+  useEffect(() => {
+    if (!openRootId) return undefined
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') closeMenuNow()
+    }
+    const handlePointerDown = (event) => {
+      if (headerRef.current && !headerRef.current.contains(event.target)) {
+        closeMenuNow()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('pointerdown', handlePointerDown)
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('pointerdown', handlePointerDown)
+    }
+  }, [openRootId])
+
   return (
-    <header className="site-header">
+    <header className="site-header" ref={headerRef}>
       <div className="header-main page-container">
         <Logo onClick={onHome} />
-        <nav className="primary-nav" aria-label="Danh mục sản phẩm">
-          {categories.map((category) => (
-            <a key={category.id} href={`#${category.id}`} onClick={(event) => onCategoryNavigate(event, category.id)}>
-              {category.title}<ChevronRight size={14} className="nav-chevron" aria-hidden="true" />
-            </a>
-          ))}
+        <nav className="primary-nav" aria-label="Danh mục sản phẩm" onMouseLeave={scheduleCloseMenu}>
+          {categoryTree.map((category) => {
+            const isOpen = openRootId === category.id
+            return (
+              <div
+                key={category.id}
+                className={`nav-item ${isOpen ? 'is-open' : ''}`}
+                onMouseEnter={() => openRootMenu(category)}
+              >
+                <a
+                  href={`#${category.id}`}
+                  aria-expanded={isOpen}
+                  aria-controls={`mega-menu-${category.id}`}
+                  onFocus={() => openRootMenu(category)}
+                  onClick={(event) => {
+                    closeMenuNow()
+                    onCategoryNavigate(event, category.id, null)
+                  }}
+                >
+                  {category.title}<ChevronRight size={14} className="nav-chevron" aria-hidden="true" />
+                </a>
+              </div>
+            )
+          })}
         </nav>
         <div className="header-search"><SearchBar value={query} onChange={setQuery} onSubmit={onSearch} /></div>
         <div className="header-actions">
@@ -159,6 +258,115 @@ function Header({ query, setQuery, onSearch, favoriteCount, cartCount, onDialog,
         <button className="mobile-menu-button" type="button" aria-label="Mở menu" onClick={() => onDialog({ type: 'menu' })}><Menu aria-hidden="true" /></button>
       </div>
       <div className="header-search-mobile page-container"><SearchBar compact value={query} onChange={setQuery} onSubmit={onSearch} /></div>
+
+      {activeRoot && (
+        <div
+          id={`mega-menu-${activeRoot.id}`}
+          className="mega-menu"
+          role="region"
+          aria-label={`Danh mục ${activeRoot.title}`}
+          onMouseEnter={cancelCloseMenu}
+          onMouseLeave={scheduleCloseMenu}
+        >
+          <div className="mega-menu__inner page-container">
+            <div className="mega-menu__groups" aria-label={`Nhóm loại đồ ${activeRoot.title}`}>
+              <div className="mega-menu__rail-head">
+                <span>Loại danh mục đồ</span>
+                <small>{activeRoot.groups.length} nhóm</small>
+              </div>
+              {activeRoot.groups.map((group) => {
+                const isGroupActive = activeGroup?.id === group.id
+                return (
+                  <button
+                    key={group.id}
+                    type="button"
+                    className={`mega-menu__group-btn ${isGroupActive ? 'is-active' : ''}`}
+                    onMouseEnter={() => setHoveredGroupId(group.id)}
+                    onFocus={() => setHoveredGroupId(group.id)}
+                    onClick={(event) => {
+                      closeMenuNow()
+                      onCategoryNavigate(event, activeRoot.id, {
+                        slug: group.slug,
+                        title: group.title,
+                        level: 2,
+                      })
+                    }}
+                  >
+                    <span>{group.title}</span>
+                    <span className="mega-menu__group-meta">
+                      <small>{group.items.length}</small>
+                      <ChevronRight size={14} aria-hidden="true" />
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="mega-menu__panel">
+              <div className="mega-menu__panel-head">
+                <div>
+                  <span className="mega-menu__eyebrow">{activeRoot.title}</span>
+                  <h3>{activeGroup?.title || activeRoot.title}</h3>
+                </div>
+                {activeGroup && (
+                  <a
+                    className="text-link"
+                    href={`#${activeRoot.id}`}
+                    onClick={(event) => {
+                      closeMenuNow()
+                      onCategoryNavigate(event, activeRoot.id, {
+                        slug: activeGroup.slug,
+                        title: activeGroup.title,
+                        level: 2,
+                      })
+                    }}
+                  >
+                    Xem tất cả {activeGroup.title} <ArrowRight size={15} aria-hidden="true" />
+                  </a>
+                )}
+              </div>
+
+              {activeGroup && (
+                <div className="mega-menu__items">
+                  {activeGroup.items.map((item) => (
+                    <a
+                      key={item.id}
+                      href={`#${activeRoot.id}`}
+                      className="mega-menu__item"
+                      onClick={(event) => {
+                        closeMenuNow()
+                        onCategoryNavigate(event, activeRoot.id, {
+                          slug: item.slug,
+                          title: item.title,
+                          groupTitle: activeGroup.title,
+                          level: 3,
+                        })
+                      }}
+                    >
+                      <span>{item.title}</span>
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </a>
+                  ))}
+                </div>
+              )}
+
+              <div className="mega-menu__footer">
+                <span>Di chuột đến từng loại danh mục để xem các loại sản phẩm tương ứng</span>
+                <a
+                  className="mega-menu__all-link"
+                  href={`#${activeRoot.id}`}
+                  onClick={(event) => {
+                    closeMenuNow()
+                    onCategoryNavigate(event, activeRoot.id, null)
+                  }}
+                >
+                  Xem toàn bộ {activeRoot.title} ({activeRoot.groups.reduce((total, group) => total + group.items.length, 0)} loại)
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   )
 }
@@ -245,6 +453,7 @@ function ProductCard({ product, isFavorite, onFavorite, onPreview, canFavorite }
         {discount && <span className="sale-badge">-{discount}%</span>}
       </div>
       <div className="product-card__content">
+        {product.productTypeName && <span className="product-card__type">{product.productTypeName}</span>}
         <button className="product-card__name" type="button" onClick={() => onPreview(product)}>{product.name}</button>
         <div className="product-card__price-row">
           <strong>{formatPrice(product.price)}</strong>
@@ -256,11 +465,66 @@ function ProductCard({ product, isFavorite, onFavorite, onPreview, canFavorite }
   )
 }
 
-function CategoryCarousel({ category, items, favoriteIds, onFavorite, onPreview, canFavorite, isSearching }) {
+function CategoryCarousel({
+  category,
+  items,
+  favoriteIds,
+  onFavorite,
+  onPreview,
+  canFavorite,
+  isSearching,
+  selectedFilter,
+  onSelectFilter,
+}) {
   const railRef = useRef(null)
+  const subnavRef = useRef(null)
+  const trayTimerRef = useRef(null)
   const [canGoLeft, setCanGoLeft] = useState(false)
   const [canGoRight, setCanGoRight] = useState(true)
+  const [hoveredGroupId, setHoveredGroupId] = useState(null)
   const Icon = categoryIcon[category.icon] || categoryIcon[category.id] || Shirt
+
+  const displayedItems = useMemo(
+    () => (selectedFilter ? items.filter((product) => productMatchesCategoryFilter(product, selectedFilter.slug)) : items),
+    [items, selectedFilter],
+  )
+  const hoveredGroup = useMemo(
+    () => category.groups?.find((group) => group.id === hoveredGroupId) || null,
+    [category.groups, hoveredGroupId],
+  )
+
+  const cancelTrayClose = () => {
+    if (trayTimerRef.current) {
+      window.clearTimeout(trayTimerRef.current)
+      trayTimerRef.current = null
+    }
+  }
+  const openTray = (groupId) => {
+    cancelTrayClose()
+    setHoveredGroupId(groupId)
+  }
+  const scheduleTrayClose = () => {
+    cancelTrayClose()
+    trayTimerRef.current = window.setTimeout(() => setHoveredGroupId(null), 150)
+  }
+  const closeTrayNow = () => {
+    cancelTrayClose()
+    setHoveredGroupId(null)
+  }
+
+  useEffect(() => () => cancelTrayClose(), [])
+
+  useEffect(() => {
+    if (!hoveredGroupId) return undefined
+    const handleOutside = (event) => {
+      if (subnavRef.current && !subnavRef.current.contains(event.target)) {
+        closeTrayNow()
+      }
+    }
+    document.addEventListener('pointerdown', handleOutside)
+    return () => document.removeEventListener('pointerdown', handleOutside)
+  }, [hoveredGroupId])
+
   const updateButtons = () => {
     const rail = railRef.current
     if (!rail) return
@@ -274,7 +538,7 @@ function CategoryCarousel({ category, items, favoriteIds, onFavorite, onPreview,
     const observer = new ResizeObserver(updateButtons)
     observer.observe(rail)
     return () => observer.disconnect()
-  }, [items.length])
+  }, [displayedItems.length])
   const scroll = (direction) => {
     const rail = railRef.current
     if (!rail) return
@@ -288,17 +552,150 @@ function CategoryCarousel({ category, items, favoriteIds, onFavorite, onPreview,
           <span className={`category-icon category-icon--${category.id}`}><Icon size={22} strokeWidth={1.8} aria-hidden="true" /></span>
           <div><h2 id={`heading-${category.id}`}>{category.title}</h2><p>{category.subtitle}</p></div>
         </div>
-        <a className="text-link" href={`#${category.id}-products`} onClick={(event) => {
-          event.preventDefault()
-          railRef.current?.scrollTo({ left: railRef.current.scrollWidth, behavior: 'smooth' })
-        }}>Xem tất cả <ArrowRight size={16} aria-hidden="true" /></a>
+        <a
+          className="text-link"
+          href={`#${category.id}-products`}
+          onClick={(event) => {
+            event.preventDefault()
+            if (selectedFilter) {
+              onSelectFilter(category.id, null)
+            } else {
+              railRef.current?.scrollTo({ left: railRef.current.scrollWidth, behavior: 'smooth' })
+            }
+          }}
+        >
+          {selectedFilter ? 'Xem tất cả' : 'Xem tất cả'} <ArrowRight size={16} aria-hidden="true" />
+        </a>
       </div>
+
+      {category.groups?.length > 0 && (
+        <div
+          className="category-subnav"
+          ref={subnavRef}
+          onMouseLeave={scheduleTrayClose}
+        >
+          <div className="category-subnav__pills" role="group" aria-label={`Nhóm sản phẩm ${category.title}`}>
+            <button
+              type="button"
+              className={`category-pill ${!selectedFilter ? 'is-active' : ''}`}
+              onMouseEnter={closeTrayNow}
+              onClick={() => {
+                closeTrayNow()
+                onSelectFilter(category.id, null)
+              }}
+            >
+              Tất cả
+            </button>
+            {category.groups.map((group) => {
+              const isSelected = selectedFilter?.slug === group.slug
+                || group.items.some((item) => item.slug === selectedFilter?.slug)
+              const isHovered = hoveredGroupId === group.id
+              return (
+                <button
+                  key={group.id}
+                  type="button"
+                  aria-expanded={isHovered}
+                  className={`category-pill ${isSelected ? 'is-active' : ''} ${isHovered ? 'is-hovered' : ''}`}
+                  onMouseEnter={() => openTray(group.id)}
+                  onFocus={() => openTray(group.id)}
+                  onClick={() => {
+                    onSelectFilter(category.id, {
+                      slug: group.slug,
+                      title: group.title,
+                      level: 2,
+                    })
+                    openTray(group.id)
+                  }}
+                >
+                  <span>{group.title}</span>
+                  <ChevronDown size={13} aria-hidden="true" />
+                </button>
+              )
+            })}
+          </div>
+
+          {hoveredGroup && (
+            <div
+              className="category-subnav__tray"
+              role="region"
+              aria-label={`Loại sản phẩm thuộc ${hoveredGroup.title}`}
+              onMouseEnter={cancelTrayClose}
+            >
+              <div className="category-subnav__tray-head">
+                <span>{hoveredGroup.title} ({hoveredGroup.items.length} loại)</span>
+                <button
+                  type="button"
+                  className="category-subnav__tray-all"
+                  onClick={() => {
+                    onSelectFilter(category.id, {
+                      slug: hoveredGroup.slug,
+                      title: hoveredGroup.title,
+                      level: 2,
+                    })
+                    closeTrayNow()
+                  }}
+                >
+                  Tất cả {hoveredGroup.title}
+                </button>
+              </div>
+              <div className="category-subnav__items">
+                {hoveredGroup.items.map((item) => {
+                  const isItemSelected = selectedFilter?.slug === item.slug
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`category-type-chip ${isItemSelected ? 'is-active' : ''}`}
+                      onClick={() => {
+                        onSelectFilter(category.id, {
+                          slug: item.slug,
+                          title: item.title,
+                          groupTitle: hoveredGroup.title,
+                          level: 3,
+                        })
+                        closeTrayNow()
+                      }}
+                    >
+                      {item.title}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {selectedFilter && (
+            <div className="category-active-filter" role="status">
+              <span>
+                Đang lọc: <strong>{selectedFilter.groupTitle ? `${selectedFilter.groupTitle} › ` : ''}{selectedFilter.title}</strong> ({displayedItems.length} sản phẩm)
+              </span>
+              <button type="button" onClick={() => onSelectFilter(category.id, null)}>Bỏ lọc</button>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="carousel-shell">
         <button className="carousel-arrow carousel-arrow--left" type="button" aria-label={`Cuộn ${category.title} sang trái`} disabled={!canGoLeft} onClick={() => scroll(-1)}><ChevronLeft aria-hidden="true" /></button>
         <div className="product-rail" ref={railRef} id={`${category.id}-products`} tabIndex={0} aria-label={`Sản phẩm ${category.title}, sắp xếp theo lượt bán giảm dần`} onScroll={updateButtons}>
-          {items.length === 0
-            ? <p className="empty-state">{isSearching ? 'Không tìm thấy sản phẩm phù hợp trong danh mục này.' : 'Danh mục hiện chưa có sản phẩm.'}</p>
-            : items.map((product) => <ProductCard key={product.id} product={product} isFavorite={favoriteIds.has(product.id)} onFavorite={onFavorite} onPreview={onPreview} canFavorite={canFavorite} />)}
+          {displayedItems.length === 0
+            ? (
+              <div className="empty-state">
+                <p>
+                  {isSearching
+                    ? 'Không tìm thấy sản phẩm phù hợp trong danh mục này.'
+                    : selectedFilter
+                      ? `Chưa có sản phẩm thuộc loại “${selectedFilter.title}”.`
+                      : 'Danh mục hiện chưa có sản phẩm.'}
+                </p>
+                {selectedFilter && (
+                  <button type="button" className="button button--outline" onClick={() => onSelectFilter(category.id, null)}>
+                    Xem tất cả {category.title}
+                  </button>
+                )}
+              </div>
+            )
+            : displayedItems.map((product) => <ProductCard key={product.id} product={product} isFavorite={favoriteIds.has(product.id)} onFavorite={onFavorite} onPreview={onPreview} canFavorite={canFavorite} />)}
         </div>
         <button className="carousel-arrow carousel-arrow--right" type="button" aria-label={`Cuộn ${category.title} sang phải`} disabled={!canGoRight} onClick={() => scroll(1)}><ChevronRight aria-hidden="true" /></button>
       </div>
@@ -375,7 +772,121 @@ function Footer({ onDialog, isDemo }) {
   )
 }
 
-function AppDialog({ dialog, onClose, favoriteProducts, cartItems, cartError, addStatus, onCartQuantity, onAddToCart, onCheckout, onNavigateAuth, onAccountNavigate, accountLabel, isAuthenticated, canCart, isDemo }) {
+function DrawerCategoryMenu({ categoryTree, onClose, onCategoryNavigate }) {
+  const [expandedRootId, setExpandedRootId] = useState(categoryTree[0]?.id || null)
+  const [expandedGroupId, setExpandedGroupId] = useState(categoryTree[0]?.groups?.[0]?.id || null)
+
+  return (
+    <div className="drawer-tree">
+      {categoryTree.map((category) => {
+        const rootOpen = expandedRootId === category.id
+        return (
+          <div className="drawer-branch" key={category.id}>
+            <div className="drawer-branch__row">
+              <a
+                href={`#${category.id}`}
+                className="drawer-branch__link"
+                onClick={(event) => {
+                  onClose()
+                  onCategoryNavigate(event, category.id, null)
+                }}
+              >
+                <span>{category.title}</span>
+              </a>
+              <button
+                type="button"
+                className="drawer-branch__toggle"
+                aria-expanded={rootOpen}
+                aria-label={`Mở nhóm ${category.title}`}
+                onClick={() => {
+                  setExpandedRootId(rootOpen ? null : category.id)
+                  if (!rootOpen) setExpandedGroupId(category.groups?.[0]?.id || null)
+                }}
+              >
+                <ChevronDown size={17} className={rootOpen ? 'is-rotated' : ''} aria-hidden="true" />
+              </button>
+            </div>
+            {rootOpen && (
+              <div className="drawer-groups">
+                {category.groups.map((group) => {
+                  const groupOpen = expandedGroupId === group.id
+                  return (
+                    <div className="drawer-group" key={group.id}>
+                      <div className="drawer-group__row">
+                        <button
+                          type="button"
+                          className="drawer-group__toggle"
+                          aria-expanded={groupOpen}
+                          onClick={() => setExpandedGroupId(groupOpen ? null : group.id)}
+                        >
+                          <span>{group.title}</span>
+                          <small>{group.items.length}</small>
+                          <ChevronDown size={15} className={groupOpen ? 'is-rotated' : ''} aria-hidden="true" />
+                        </button>
+                      </div>
+                      {groupOpen && (
+                        <div className="drawer-items">
+                          <a
+                            href={`#${category.id}`}
+                            className="drawer-item drawer-item--all"
+                            onClick={(event) => {
+                              onClose()
+                              onCategoryNavigate(event, category.id, { slug: group.slug, title: group.title, level: 2 })
+                            }}
+                          >
+                            Tất cả {group.title}
+                          </a>
+                          {group.items.map((item) => (
+                            <a
+                              key={item.id}
+                              href={`#${category.id}`}
+                              className="drawer-item"
+                              onClick={(event) => {
+                                onClose()
+                                onCategoryNavigate(event, category.id, {
+                                  slug: item.slug,
+                                  title: item.title,
+                                  groupTitle: group.title,
+                                  level: 3,
+                                })
+                              }}
+                            >
+                              {item.title}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function AppDialog({
+  dialog,
+  onClose,
+  categoryTree,
+  onCategoryNavigate,
+  favoriteProducts,
+  cartItems,
+  cartError,
+  addStatus,
+  onCartQuantity,
+  onAddToCart,
+  onCheckout,
+  onNavigateAuth,
+  onAccountNavigate,
+  accountLabel,
+  isAuthenticated,
+  canCart,
+  isDemo,
+}) {
   const ref = useRef(null)
   useEffect(() => {
     const element = ref.current
@@ -402,11 +913,7 @@ function AppDialog({ dialog, onClose, favoriteProducts, cartItems, cartError, ad
         {dialog?.type === 'social' && <div className="dialog-message"><Sparkles aria-hidden="true" /><p>Đường dẫn mạng xã hội của cửa hàng đang được cập nhật.</p></div>}
         {dialog?.type === 'menu' && (
           <nav className="drawer-nav" aria-label="Điều hướng nhanh">
-            {categories.map((category) => (
-              <a key={category.id} href={`#${category.id}`} onClick={(event) => { event.preventDefault(); onClose(); document.getElementById(category.id)?.scrollIntoView({ behavior: 'smooth' }) }}>
-                <span>{category.title}</span><ArrowRight aria-hidden="true" />
-              </a>
-            ))}
+            <DrawerCategoryMenu categoryTree={categoryTree} onClose={onClose} onCategoryNavigate={onCategoryNavigate} />
             <div className="drawer-auth-actions">
               {isAuthenticated
                 ? <button type="button" className="button button--primary" onClick={() => { onClose(); onAccountNavigate() }}>{accountLabel}</button>
@@ -453,9 +960,10 @@ function ProductDialog({ product, canCart, onAddToCart, addStatus }) {
   return (
     <div className="product-dialog">
       <SafeImage key={product.id} className="product-dialog__image" src={product.image} alt={product.imageAlt || product.name} />
-      <div><span className="product-dialog__eyebrow">{product.isDemo ? 'Sản phẩm mẫu' : 'Sản phẩm T-clothes'}</span><h3>{product.name}</h3><div className="product-dialog__price"><strong>{formatPrice(price)}</strong>{discount && <del>{formatPrice(product.originalPrice)}</del>}</div>{product.productCode && <p className="product-dialog__sku">Mã sản phẩm: {product.productCode}</p>}{product.isDemo && <p>Đã bán minh họa: {formatSold(product.soldCount)}</p>}{product.description && <p>{product.description}</p>}
+      <div><span className="product-dialog__eyebrow">{product.isDemo ? 'Sản phẩm mẫu' : 'Sản phẩm T-clothes'}</span><h3>{product.name}</h3><div className="product-dialog__price"><strong>{formatPrice(price)}</strong>{discount && <del>{formatPrice(product.originalPrice)}</del>}</div>{product.categoryLabel && <p className="product-dialog__sku">Danh mục: {product.categoryLabel}</p>}{product.productCode && <p className="product-dialog__sku">Mã sản phẩm: {product.productCode}</p>}{product.isDemo && <p>Đã bán minh họa: {formatSold(product.soldCount)}</p>}{product.description && <p>{product.description}</p>}
         {variants.length > 1 && <label className="product-variant-select"><span>Chọn phân loại</span><select value={variantId} onChange={(event) => setVariantId(event.target.value)}>{variants.map((variant) => <option value={variant.id} key={variant.id}>{Object.entries(variant.attributes || {}).map(([key, value]) => `${key}: ${value}`).join(' · ') || variant.sku}</option>)}</select></label>}
         {variants.length === 1 && <p className="product-dialog__sku">SKU: {variants[0].sku}</p>}
+        {product.isDemo && selectedVariant && <p>Tồn kho mẫu: {selectedVariant.quantity}</p>}
         <p className="dialog-disclaimer">{product.isDemo ? 'Thông tin và giá chỉ để minh họa.' : 'Tồn kho được kiểm tra lại khi đặt hàng.'}</p>
         {canCart && <div className="product-dialog__actions"><button className="button button--primary" type="button" disabled={!product.isDemo && !selectedVariant} onClick={() => onAddToCart(product, selectedVariant?.id || product.id)}><ShoppingBag size={16} /> Thêm vào giỏ</button>{addStatus && <span role="status">{addStatus}</span>}</div>}
       </div>
@@ -549,6 +1057,8 @@ function ShopLayout() {
   const [dialog, setDialog] = useState(null)
   const [catalogState, setCatalogState] = useState(() => !isSupabaseConfigured && import.meta.env.DEV ? 'demo' : isSupabaseConfigured ? 'loading' : 'unconfigured')
   const [catalogProducts, setCatalogProducts] = useState(() => !isSupabaseConfigured && import.meta.env.DEV ? productsByCategory : emptyProductsByCategory())
+  const [categoryTree, setCategoryTree] = useState(() => defaultCategoryTree)
+  const [selectedSubcategoryByRoot, setSelectedSubcategoryByRoot] = useState({})
   const [storefrontBanners, setStorefrontBanners] = useState([])
   const [storefrontStoreId, setStorefrontStoreId] = useState(() => !isSupabaseConfigured && import.meta.env.DEV ? 'preview' : null)
   const [cart, setCart] = useState({ cartId: null, items: [] })
@@ -570,10 +1080,11 @@ function ShopLayout() {
     if (!isSupabaseConfigured) return undefined
     let active = true
     loadStorefrontCatalog()
-      .then(({ store, productsByCategory: loadedProducts, banners = [] }) => {
+      .then(({ store, productsByCategory: loadedProducts, categories: loadedCategories, banners = [] }) => {
         if (!active) return
         setStorefrontStoreId(store?.id || null)
         setCatalogProducts(loadedProducts)
+        if (loadedCategories?.length) setCategoryTree(loadedCategories)
         setStorefrontBanners(banners)
         setCatalogState(Object.values(loadedProducts).some((items) => items.length > 0) ? 'ready' : 'empty')
       })
@@ -615,10 +1126,10 @@ function ShopLayout() {
     return () => { active = false }
   }, [auth.user?.id, canFavorite, demoCatalog])
 
-  const filteredByCategory = useMemo(() => Object.fromEntries(categories.map((category) => [
+  const filteredByCategory = useMemo(() => Object.fromEntries(categoryTree.map((category) => [
     category.id,
-    (catalogProducts[category.id] || []).filter((product) => `${product.name} ${category.title}`.toLocaleLowerCase('vi').includes(submittedQuery.toLocaleLowerCase('vi'))),
-  ])), [catalogProducts, submittedQuery])
+    (catalogProducts[category.id] || []).filter((product) => `${product.name} ${category.title} ${product.groupName || ''} ${product.productTypeName || ''} ${product.productCode || ''}`.toLocaleLowerCase('vi').includes(submittedQuery.toLocaleLowerCase('vi'))),
+  ])), [catalogProducts, categoryTree, submittedQuery])
 
   const navigateView = (view) => {
     setDialog(null)
@@ -689,10 +1200,19 @@ function ShopLayout() {
     if (auth.status === 'authenticated' && auth.hasPermission(PERMISSION.checkoutCreate)) navigate('/account/checkout')
     else navigate('/dang-nhap?next=%2Faccount%2Fcheckout')
   }
-  const navigateCategory = (event, id) => {
-    event.preventDefault()
+  const selectSubcategoryFilter = (rootId, filterNode = null) => {
+    setSelectedSubcategoryByRoot((current) => {
+      const next = { ...current }
+      if (filterNode) next[rootId] = filterNode
+      else delete next[rootId]
+      return next
+    })
+  }
+  const navigateCategory = (event, id, filterNode = null) => {
+    event?.preventDefault()
     setSubmittedQuery('')
     setQuery('')
+    selectSubcategoryFilter(id, filterNode)
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
   const navigateHome = (event) => {
@@ -704,16 +1224,16 @@ function ShopLayout() {
   return (
     <>
       <a href="#main-content" className="skip-link">Bỏ qua điều hướng</a>
-      <Header query={query} setQuery={setQuery} onSearch={submitSearch} favoriteCount={favoriteIds.size} cartCount={cartCount} onDialog={setDialog} onCategoryNavigate={navigateCategory} onNavigateAuth={navigateView} onAccountNavigate={navigateAccount} onHome={navigateHome} canFavorite={canFavorite} canCart={canCart} accountLabel={accountLabel} />
-      <Outlet context={{ query, setQuery, submittedQuery, setSubmittedQuery, filteredByCategory, favoriteIds, toggleFavorite, setDialog, navigateCategory, canFavorite, catalogState, demoCatalog, favoriteError, storefrontBanners }} />
+      <Header categoryTree={categoryTree} query={query} setQuery={setQuery} onSearch={submitSearch} favoriteCount={favoriteIds.size} cartCount={cartCount} onDialog={setDialog} onCategoryNavigate={navigateCategory} onNavigateAuth={navigateView} onAccountNavigate={navigateAccount} onHome={navigateHome} canFavorite={canFavorite} canCart={canCart} accountLabel={accountLabel} />
+      <Outlet context={{ query, setQuery, submittedQuery, setSubmittedQuery, categoryTree, filteredByCategory, selectedSubcategoryByRoot, selectSubcategoryFilter, favoriteIds, toggleFavorite, setDialog, navigateCategory, canFavorite, catalogState, demoCatalog, favoriteError, storefrontBanners }} />
       <Footer onDialog={setDialog} isDemo={demoCatalog} />
-      <AppDialog dialog={dialog} onClose={() => setDialog(null)} favoriteProducts={favoriteProducts} cartItems={cart.items} cartError={cartError || (cartLoading ? 'Đang tải giỏ hàng...' : '')} addStatus={addStatus && dialog?.product?.id && addStatus.id === dialog.product.id ? addStatus.message : ''} onCartQuantity={handleCartQuantity} onAddToCart={handleAddToCart} onCheckout={handleCheckout} onNavigateAuth={navigateView} onAccountNavigate={navigateAccount} accountLabel={accountLabel} isAuthenticated={auth.status === 'authenticated'} canCart={canCart} isDemo={demoCatalog} />
+      <AppDialog dialog={dialog} onClose={() => setDialog(null)} categoryTree={categoryTree} onCategoryNavigate={navigateCategory} favoriteProducts={favoriteProducts} cartItems={cart.items} cartError={cartError || (cartLoading ? 'Đang tải giỏ hàng...' : '')} addStatus={addStatus && dialog?.product?.id && addStatus.id === dialog.product.id ? addStatus.message : ''} onCartQuantity={handleCartQuantity} onAddToCart={handleAddToCart} onCheckout={handleCheckout} onNavigateAuth={navigateView} onAccountNavigate={navigateAccount} accountLabel={accountLabel} isAuthenticated={auth.status === 'authenticated'} canCart={canCart} isDemo={demoCatalog} />
     </>
   )
 }
 
 function StorefrontHome() {
-  const { query, setQuery, submittedQuery, setSubmittedQuery, filteredByCategory, favoriteIds, toggleFavorite, setDialog, navigateCategory, canFavorite, catalogState, demoCatalog, favoriteError, storefrontBanners } = useOutletContext()
+  const { query, setQuery, submittedQuery, setSubmittedQuery, categoryTree, filteredByCategory, selectedSubcategoryByRoot, selectSubcategoryFilter, favoriteIds, toggleFavorite, setDialog, navigateCategory, canFavorite, catalogState, demoCatalog, favoriteError, storefrontBanners } = useOutletContext()
   return (
     <main id="main-content">
       <HeroSlider onCategoryNavigate={navigateCategory} isDemo={demoCatalog} banners={storefrontBanners} />
@@ -724,7 +1244,20 @@ function StorefrontHome() {
       {favoriteError && <p className="search-summary page-container" role="alert">{favoriteError}</p>}
       {submittedQuery && <div className="search-summary page-container" role="status">Đang lọc theo “{submittedQuery}”. <button type="button" onClick={() => { setQuery(''); setSubmittedQuery('') }}>Xóa tìm kiếm</button></div>}
       <div className="catalog page-container">
-        {categories.map((category) => <CategoryCarousel key={category.id} category={category} items={filteredByCategory[category.id]} favoriteIds={favoriteIds} onFavorite={toggleFavorite} onPreview={(product) => setDialog({ type: 'product', product })} canFavorite={canFavorite} isSearching={Boolean(submittedQuery)} />)}
+        {categoryTree.map((category) => (
+          <CategoryCarousel
+            key={category.id}
+            category={category}
+            items={filteredByCategory[category.id] || []}
+            favoriteIds={favoriteIds}
+            onFavorite={toggleFavorite}
+            onPreview={(product) => setDialog({ type: 'product', product })}
+            canFavorite={canFavorite}
+            isSearching={Boolean(submittedQuery)}
+            selectedFilter={selectedSubcategoryByRoot[category.id] || null}
+            onSelectFilter={selectSubcategoryFilter}
+          />
+        ))}
       </div>
       <span className="sr-only">Từ khóa tìm kiếm hiện tại: {query}</span>
     </main>

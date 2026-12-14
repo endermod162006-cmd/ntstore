@@ -29,6 +29,20 @@ test('buildProductCode creates sequential category-prefixed codes avoiding dupli
     existingCodes: ['NAM-ATB-01', 'NAM-ATC-01'],
   })
   assert.equal(second, 'NAM-ATC-02')
+
+  const third = buildProductCode({
+    categorySlug: 'women-ao-nu-ao-thun',
+    productName: 'Áo thun nữ cotton',
+    existingCodes: [],
+  })
+  assert.equal(third, 'NU-ATN-01')
+
+  const fourth = buildProductCode({
+    categorySlug: 'baby-do-so-sinh-ao-so-sinh',
+    productName: 'Áo sơ sinh cotton',
+    existingCodes: [],
+  })
+  assert.equal(fourth, 'SS-ASS-01')
 })
 
 test('buildSkuCode combines product code and normalized color/size attributes', () => {
