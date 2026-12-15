@@ -6,9 +6,11 @@ import {
   CheckCircle2,
   Home,
   Info,
+  LoaderCircle,
   Lock,
   Mail,
   Phone,
+  RefreshCw,
   UserRound,
   X,
 } from 'lucide-react'
@@ -103,30 +105,48 @@ function ShowcaseWaves({ mode }) {
 /**
  * Shared Google OAuth button and divider section (Apple removed per user requirement).
  */
-function GoogleAuthSection({ label, onGoogleClick, disabled = false }) {
+function GoogleAuthSection({ label, onGoogleClick, disabled = false, isPending = false }) {
   return (
     <div className="auth-social">
       <div className="auth-divider">
         <span>{label}</span>
       </div>
-      <button type="button" className="auth-google-btn" onClick={onGoogleClick} disabled={disabled}>
-        <GoogleLogo />
-        <span>Tiếp tục với Google</span>
+      <button type="button" className="auth-google-btn" onClick={onGoogleClick} disabled={disabled} aria-busy={isPending ? 'true' : undefined}>
+        {isPending ? <LoaderCircle size={18} className="auth-inline-spinner" aria-hidden="true" /> : <GoogleLogo />}
+        <span>{isPending ? 'Đang chuyển hướng tới Google...' : 'Tiếp tục với Google'}</span>
       </button>
     </div>
   )
 }
 
 /**
- * Accessible status banner used for authentication results and validation summaries.
+ * Accessible status banner used for authentication results, retry actions, and validation summaries.
  */
-function AuthStatusBanner({ status }) {
+function AuthStatusBanner({ status, retryDisabled = false }) {
   if (!status) return null
   const Icon = status.type === 'success' ? CheckCircle2 : status.type === 'error' ? AlertCircle : Info
+  const isError = status.type === 'error'
   return (
-    <div className={`auth-status auth-status--${status.type}`} role="status" aria-live="polite">
-      <Icon size={18} aria-hidden="true" />
-      <span>{status.message}</span>
+    <div
+      className={`auth-status auth-status--${status.type}`}
+      role={isError ? 'alert' : 'status'}
+      aria-live={isError ? 'assertive' : 'polite'}
+    >
+      <Icon size={18} className="auth-status__icon" aria-hidden="true" />
+      <div className="auth-status__content">
+        <span>{status.message}</span>
+        {typeof status.onRetry === 'function' && (
+          <button
+            type="button"
+            className="auth-status__retry"
+            onClick={status.onRetry}
+            disabled={retryDisabled}
+          >
+            <RefreshCw size={13} aria-hidden="true" />
+            <span>{status.retryLabel || 'Thử lại'}</span>
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -178,6 +198,15 @@ function LegalNoticeDialog({ topic, onClose }) {
   )
 }
 
+function isRetryableAuthError(error) {
+  const message = String(error?.message || '').toLowerCase()
+  const code = String(error?.code || '').toLowerCase()
+  if (code === 'invalid_credentials' || message.includes('invalid login credentials') || message.includes('chưa chính xác') || message.includes('vô hiệu hóa')) {
+    return false
+  }
+  return true
+}
+
 function authErrorMessage(error, fallback) {
   const raw = String(error?.message || '').trim()
   const message = raw.toLowerCase()
@@ -185,14 +214,18 @@ function authErrorMessage(error, fallback) {
   if (message.includes('tên đăng nhập hoặc mật khẩu chưa chính xác') || message.includes('tài khoản đã bị vô hiệu hóa') || message.includes('tên đăng nhập đã được sử dụng')) {
     return raw
   }
+  if (message.includes('failed to fetch') || message.includes('networkerror') || message.includes('network error')) {
+    return 'Không thể kết nối máy chủ. Hãy kiểm tra kết nối mạng rồi nhấn Thử lại.'
+  }
   if (message.includes('invalid login credentials') || code === 'invalid_credentials') return 'Tên đăng nhập, email hoặc mật khẩu chưa chính xác.'
   if (message.includes('email not confirmed') || code === 'email_not_confirmed') return 'Email chưa được xác minh. Hãy mở thư xác minh trong hộp thư của bạn.'
   if (message.includes('password should be at least') || code === 'weak_password') return 'Mật khẩu chưa đáp ứng độ dài tối thiểu.'
   if (code.includes('rate_limit') || message.includes('rate limit') || message.includes('too many requests') || message.includes('only request this after')) {
-    return 'Bạn thao tác quá nhanh hoặc email xác minh vừa được gửi. Hãy kiểm tra hộp thư và đợi khoảng 1 phút rồi thử lại.'
+    return 'Bạn thao tác quá nhanh hoặc yêu cầu vừa được gửi. Hãy đợi khoảng 1 phút rồi thử lại.'
   }
   if (code === 'user_already_exists' || code === 'email_exists' || message.includes('already registered') || message.includes('already been registered')) return 'Email này đã có tài khoản. Hãy đăng nhập hoặc khôi phục mật khẩu.'
   if (code === 'email_address_invalid' || message.includes('invalid email')) return 'Email chưa đúng định dạng.'
+  if (message.includes('provider is not enabled') || message.includes('unsupported provider')) return 'Đăng nhập Google chưa được bật trên máy chủ. Hãy thử đăng nhập bằng email/mật khẩu.'
   return fallback
 }
 
@@ -212,6 +245,8 @@ export default function AuthPage({
   const [legalTopic, setLegalTopic] = useState(null)
   const [status, setStatus] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [pendingAction, setPendingAction] = useState('')
+  const submittingRef = useRef(false)
 
   const [loginValues, setLoginValues] = useState({
     identifier: '',
@@ -236,10 +271,15 @@ export default function AuthPage({
   const [resetErrors, setResetErrors] = useState({})
 
   const headingRef = useRef(null)
+  const lastInitialStatusRef = useRef('')
+  const authRef = useRef(auth)
+  const onAuthSuccessRef = useRef(onAuthSuccess)
+  const googleAuthRef = useRef(null)
+  authRef.current = auth
+  onAuthSuccessRef.current = onAuthSuccess
 
   useEffect(() => {
     setSubView(initialSubView)
-    setStatus(initialStatus)
     if (mode === 'login' && initialIdentifier) {
       setLoginValues((prev) => ({ ...prev, identifier: initialIdentifier, password: '' }))
     }
@@ -248,11 +288,64 @@ export default function AuthPage({
     setForgotError('')
     setResetErrors({})
     headingRef.current?.focus({ preventScroll: true })
-  }, [mode, initialSubView, initialStatus, initialIdentifier])
+  }, [mode, initialSubView, initialIdentifier])
+
+  const initialStatusKey = initialStatus ? `${initialStatus.type}:${initialStatus.message}` : ''
+  useEffect(() => {
+    if (initialStatusKey === lastInitialStatusRef.current) return
+    lastInitialStatusRef.current = initialStatusKey
+    if (!initialStatus) {
+      setStatus(null)
+      return
+    }
+    if (initialStatus.type === 'error' && !initialStatus.onRetry) {
+      if (authRef.current.status === 'error') {
+        setStatus({
+          ...initialStatus,
+          retryLabel: 'Thử lại xác minh',
+          onRetry: async () => {
+            if (submittingRef.current) return
+            submittingRef.current = true
+            setIsSubmitting(true)
+            setStatus({ type: 'info', message: 'Đang kiểm tra lại phiên đăng nhập...' })
+            try {
+              const access = await authRef.current.retryVerification()
+              if (access) onAuthSuccessRef.current?.(access)
+            } finally {
+              submittingRef.current = false
+              setIsSubmitting(false)
+            }
+          },
+        })
+        return
+      }
+      if (String(initialStatus.message || '').toLowerCase().includes('google')) {
+        setStatus({
+          ...initialStatus,
+          retryLabel: 'Thử lại Google',
+          onRetry: () => void googleAuthRef.current?.(),
+        })
+        return
+      }
+    }
+    setStatus(initialStatus)
+  }, [initialStatus, initialStatusKey])
+
+  useEffect(() => {
+    const resetBusyOnPageShow = (event) => {
+      if (!event.persisted) return
+      submittingRef.current = false
+      setIsSubmitting(false)
+      setPendingAction('')
+    }
+    window.addEventListener('pageshow', resetBusyOnPageShow)
+    return () => window.removeEventListener('pageshow', resetBusyOnPageShow)
+  }, [])
 
   const showcase = SHOWCASE_COPY[mode] || SHOWCASE_COPY.login
 
   const handleTabSwitch = (nextMode) => {
+    if (submittingRef.current) return
     if (nextMode === mode && subView === 'auth') return
     setSubView('auth')
     setStatus(null)
@@ -278,8 +371,8 @@ export default function AuthPage({
     setStatus(null)
   }
 
-  const handleLoginSubmit = async (event) => {
-    event.preventDefault()
+  const performLogin = async () => {
+    if (submittingRef.current) return
     const errors = validateLoginForm(loginValues)
     setLoginErrors(errors)
     if (Object.keys(errors).length > 0) {
@@ -291,22 +384,36 @@ export default function AuthPage({
       setStatus({ type: 'error', message: 'Chưa cấu hình Supabase. Hãy thiết lập frontend/.env.local theo README.md.' })
       return
     }
+    submittingRef.current = true
     setIsSubmitting(true)
-    setStatus(null)
+    setPendingAction('login')
+    setStatus({ type: 'info', message: 'Đang xác minh tài khoản và quyền truy cập...' })
     try {
       await auth.signIn({ identifier: loginValues.identifier, password: loginValues.password, rememberMe: loginValues.rememberMe })
       const access = await auth.refreshAccessContext()
-      setStatus({ type: 'success', message: 'Đăng nhập thành công.' })
+      setStatus({ type: 'success', message: 'Đăng nhập thành công. Đang chuyển hướng...' })
       onAuthSuccess?.(access)
     } catch (error) {
-      setStatus({ type: 'error', message: authErrorMessage(error, 'Không thể đăng nhập. Hãy thử lại.') })
+      setStatus({
+        type: 'error',
+        message: authErrorMessage(error, 'Không thể đăng nhập. Hãy thử lại.'),
+        onRetry: isRetryableAuthError(error) ? () => void performLogin() : undefined,
+      })
     } finally {
+      submittingRef.current = false
       setIsSubmitting(false)
+      setPendingAction('')
     }
+  }
+
+  const handleLoginSubmit = async (event) => {
+    event.preventDefault()
+    await performLogin()
   }
 
   const handleRegisterSubmit = async (event) => {
     event.preventDefault()
+    if (submittingRef.current) return
     const errors = validateRegisterForm(registerValues)
     setRegisterErrors(errors)
     if (Object.keys(errors).length > 0) {
@@ -318,8 +425,10 @@ export default function AuthPage({
       setStatus({ type: 'error', message: 'Chưa cấu hình Supabase. Hãy thiết lập frontend/.env.local theo README.md.' })
       return
     }
+    submittingRef.current = true
     setIsSubmitting(true)
-    setStatus(null)
+    setPendingAction('register')
+    setStatus({ type: 'info', message: 'Đang tạo tài khoản...' })
     try {
       const data = await auth.signUp(registerValues)
       const registeredEmail = registerValues.email.trim().toLowerCase()
@@ -349,12 +458,14 @@ export default function AuthPage({
     } catch (error) {
       setStatus({ type: 'error', message: authErrorMessage(error, 'Không thể tạo tài khoản. Hãy thử lại.') })
     } finally {
+      submittingRef.current = false
       setIsSubmitting(false)
+      setPendingAction('')
     }
   }
 
-  const handleForgotSubmit = async (event) => {
-    event.preventDefault()
+  const performForgot = async () => {
+    if (submittingRef.current) return
     const error = validateForgotPassword(forgotIdentifier)
     setForgotError(error)
     if (error) {
@@ -365,20 +476,34 @@ export default function AuthPage({
       setStatus({ type: 'error', message: 'Chưa cấu hình Supabase. Hãy thiết lập frontend/.env.local theo README.md.' })
       return
     }
+    submittingRef.current = true
     setIsSubmitting(true)
-    setStatus(null)
+    setPendingAction('forgot')
+    setStatus({ type: 'info', message: 'Đang gửi hướng dẫn đặt lại mật khẩu...' })
     try {
       await auth.requestPasswordReset(forgotIdentifier)
       setStatus({ type: 'success', message: 'Nếu email có tài khoản, hướng dẫn đặt lại mật khẩu đã được gửi.' })
     } catch (error) {
-      setStatus({ type: 'error', message: authErrorMessage(error, 'Không thể gửi email khôi phục mật khẩu.') })
+      setStatus({
+        type: 'error',
+        message: authErrorMessage(error, 'Không thể gửi email khôi phục mật khẩu.'),
+        onRetry: () => void performForgot(),
+      })
     } finally {
+      submittingRef.current = false
       setIsSubmitting(false)
+      setPendingAction('')
     }
+  }
+
+  const handleForgotSubmit = async (event) => {
+    event.preventDefault()
+    await performForgot()
   }
 
   const handleResetSubmit = async (event) => {
     event.preventDefault()
+    if (submittingRef.current) return
     if (auth.status !== 'authenticated') {
       setStatus({ type: 'error', message: 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Hãy yêu cầu một email khôi phục mới.' })
       return
@@ -389,34 +514,49 @@ export default function AuthPage({
     else if (resetValues.confirmPassword !== resetValues.password) errors.confirmPassword = 'Mật khẩu xác nhận chưa trùng khớp.'
     setResetErrors(errors)
     if (Object.keys(errors).length) return
+    submittingRef.current = true
     setIsSubmitting(true)
-    setStatus(null)
+    setPendingAction('reset')
+    setStatus({ type: 'info', message: 'Đang cập nhật mật khẩu mới...' })
     try {
       await auth.updatePassword(resetValues.password)
       const access = await auth.refreshAccessContext()
-      setStatus({ type: 'success', message: 'Đã cập nhật mật khẩu.' })
+      setStatus({ type: 'success', message: 'Đã cập nhật mật khẩu. Đang chuyển hướng...' })
       onAuthSuccess?.(access)
     } catch (error) {
       setStatus({ type: 'error', message: authErrorMessage(error, 'Không thể cập nhật mật khẩu. Hãy mở lại liên kết khôi phục mới nhất.') })
     } finally {
+      submittingRef.current = false
       setIsSubmitting(false)
+      setPendingAction('')
     }
   }
 
   const handleGoogleAuth = async () => {
+    if (submittingRef.current) return
     if (!auth.isConfigured) {
       setStatus({ type: 'error', message: 'Chưa cấu hình Supabase và Google OAuth.' })
       return
     }
+    submittingRef.current = true
     setIsSubmitting(true)
-    setStatus(null)
+    setPendingAction('google')
+    setStatus({ type: 'info', message: 'Đang chuyển hướng tới Google để xác thực...' })
     try {
       await auth.signInWithGoogle(googleNextPath)
     } catch (error) {
+      submittingRef.current = false
       setIsSubmitting(false)
-      setStatus({ type: 'error', message: authErrorMessage(error, 'Không thể bắt đầu đăng nhập Google.') })
+      setPendingAction('')
+      setStatus({
+        type: 'error',
+        message: authErrorMessage(error, 'Không thể bắt đầu đăng nhập Google.'),
+        onRetry: () => void handleGoogleAuth(),
+        retryLabel: 'Thử lại Google',
+      })
     }
   }
+  googleAuthRef.current = handleGoogleAuth
 
   const configurationStatus = auth.isConfigured ? null : {
     type: 'error',
@@ -487,6 +627,7 @@ export default function AuthPage({
                 aria-controls="panel-login"
                 tabIndex={mode === 'login' ? 0 : -1}
                 className={`auth-tab ${mode === 'login' ? 'is-active' : ''}`}
+                disabled={isSubmitting}
                 onClick={() => handleTabSwitch('login')}
               >
                 Đăng nhập
@@ -499,6 +640,7 @@ export default function AuthPage({
                 aria-controls="panel-register"
                 tabIndex={mode === 'register' ? 0 : -1}
                 className={`auth-tab ${mode === 'register' ? 'is-active' : ''}`}
+                disabled={isSubmitting}
                 onClick={() => handleTabSwitch('register')}
               >
                 Đăng ký
@@ -547,11 +689,13 @@ export default function AuthPage({
                     disabled={!auth.isConfigured || isSubmitting}
                   />
 
-                  <AuthStatusBanner status={configurationStatus} />
-                  <AuthStatusBanner status={status} />
+                  <AuthStatusBanner status={configurationStatus} retryDisabled={isSubmitting} />
+                  <AuthStatusBanner status={status} retryDisabled={isSubmitting} />
 
-                  <button type="submit" className="auth-submit-btn" disabled={!auth.isConfigured || isSubmitting}>
-                    {isSubmitting ? 'Đang gửi...' : 'Gửi hướng dẫn đặt lại'}
+                  <button type="submit" className="auth-submit-btn" disabled={!auth.isConfigured || isSubmitting} aria-busy={pendingAction === 'forgot' ? 'true' : undefined}>
+                    {pendingAction === 'forgot' ? (
+                      <><LoaderCircle size={17} className="auth-inline-spinner" aria-hidden="true" /><span>Đang gửi hướng dẫn...</span></>
+                    ) : 'Gửi hướng dẫn đặt lại'}
                   </button>
                 </form>
               </div>
@@ -566,9 +710,13 @@ export default function AuthPage({
                   <AuthField id="reset-password" name="password" type="password" label="Mật khẩu mới" placeholder="Ít nhất 8 ký tự" autoComplete="new-password" icon={Lock} value={resetValues.password} onChange={(event) => { setResetValues((current) => ({ ...current, password: event.target.value })); setResetErrors((current) => ({ ...current, password: undefined })); setStatus(null) }} error={resetErrors.password} required disabled={!auth.isConfigured || isSubmitting} />
                   <AuthField id="reset-confirm-password" name="confirmPassword" type="password" label="Xác nhận mật khẩu mới" placeholder="Nhập lại mật khẩu mới" autoComplete="new-password" icon={Lock} value={resetValues.confirmPassword} onChange={(event) => { setResetValues((current) => ({ ...current, confirmPassword: event.target.value })); setResetErrors((current) => ({ ...current, confirmPassword: undefined })); setStatus(null) }} error={resetErrors.confirmPassword} required disabled={!auth.isConfigured || isSubmitting} />
                   {auth.status !== 'authenticated' && <p className="auth-reset-note">{auth.status === 'loading' ? 'Đang xác minh liên kết khôi phục…' : 'Mở trang này từ liên kết trong email khôi phục gần nhất.'}</p>}
-                  <AuthStatusBanner status={configurationStatus} />
-                  <AuthStatusBanner status={status} />
-                  <button type="submit" className="auth-submit-btn" disabled={!auth.isConfigured || auth.status !== 'authenticated' || isSubmitting}>{isSubmitting ? 'Đang cập nhật…' : 'Cập nhật mật khẩu'}</button>
+                  <AuthStatusBanner status={configurationStatus} retryDisabled={isSubmitting} />
+                  <AuthStatusBanner status={status} retryDisabled={isSubmitting} />
+                  <button type="submit" className="auth-submit-btn" disabled={!auth.isConfigured || auth.status !== 'authenticated' || isSubmitting} aria-busy={pendingAction === 'reset' ? 'true' : undefined}>
+                    {pendingAction === 'reset' ? (
+                      <><LoaderCircle size={17} className="auth-inline-spinner" aria-hidden="true" /><span>Đang cập nhật mật khẩu...</span></>
+                    ) : 'Cập nhật mật khẩu'}
+                  </button>
                 </form>
               </div>
             ) : mode === 'login' ? (
@@ -642,11 +790,13 @@ export default function AuthPage({
                     </button>
                   </div>
 
-                  <AuthStatusBanner status={status} />
-                  <AuthStatusBanner status={configurationStatus} />
+                  <AuthStatusBanner status={status} retryDisabled={isSubmitting} />
+                  <AuthStatusBanner status={configurationStatus} retryDisabled={isSubmitting} />
 
-                  <button type="submit" className="auth-submit-btn" disabled={!auth.isConfigured || isSubmitting}>
-                    {isSubmitting ? 'Đang xử lý...' : 'Đăng nhập'}
+                  <button type="submit" className="auth-submit-btn" disabled={!auth.isConfigured || isSubmitting} aria-busy={pendingAction === 'login' ? 'true' : undefined}>
+                    {pendingAction === 'login' ? (
+                      <><LoaderCircle size={17} className="auth-inline-spinner" aria-hidden="true" /><span>Đang xác minh...</span></>
+                    ) : 'Đăng nhập'}
                   </button>
                 </form>
 
@@ -654,6 +804,7 @@ export default function AuthPage({
                   label="Hoặc đăng nhập bằng"
                   onGoogleClick={handleGoogleAuth}
                   disabled={!auth.isConfigured || isSubmitting}
+                  isPending={pendingAction === 'google'}
                 />
 
                 <p className="auth-switch-note">
@@ -800,11 +951,13 @@ export default function AuthPage({
                     )}
                   </div>
 
-                  <AuthStatusBanner status={status} />
-                  <AuthStatusBanner status={configurationStatus} />
+                  <AuthStatusBanner status={status} retryDisabled={isSubmitting} />
+                  <AuthStatusBanner status={configurationStatus} retryDisabled={isSubmitting} />
 
-                  <button type="submit" className="auth-submit-btn" disabled={!auth.isConfigured || isSubmitting}>
-                    {isSubmitting ? 'Đang xử lý...' : 'Đăng ký'}
+                  <button type="submit" className="auth-submit-btn" disabled={!auth.isConfigured || isSubmitting} aria-busy={pendingAction === 'register' ? 'true' : undefined}>
+                    {pendingAction === 'register' ? (
+                      <><LoaderCircle size={17} className="auth-inline-spinner" aria-hidden="true" /><span>Đang tạo tài khoản...</span></>
+                    ) : 'Đăng ký'}
                   </button>
                 </form>
 
@@ -812,6 +965,7 @@ export default function AuthPage({
                   label="Hoặc đăng ký bằng"
                   onGoogleClick={handleGoogleAuth}
                   disabled={!auth.isConfigured || isSubmitting}
+                  isPending={pendingAction === 'google'}
                 />
 
                 <p className="auth-switch-note">

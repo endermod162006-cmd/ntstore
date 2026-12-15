@@ -18,7 +18,7 @@ Owner / Branch Manager ── staff-invitations Edge Function ── kiểm tra 
 Admin ── bootstrap-owner Edge Function ── secret một lần ── service role
 ```
 
-Frontend chỉ dùng `VITE_SUPABASE_URL` và publishable/anon key. Service-role key chỉ tồn tại trong môi trường Edge Function. Route guard và `PermissionGate` chỉ điều chỉnh hiển thị; RLS, `has_branch_permission()`, khóa `FOR UPDATE` và kiểm tra server mới là ranh giới bảo mật.
+Frontend chỉ dùng `VITE_SUPABASE_URL` và publishable/anon key. Service-role key chỉ tồn tại trong môi trường Edge Function. Route guard (`ProtectedRoute` không render nội dung bảo vệ trước khi xác minh xong `session` và `get_my_access_context()`), `resolvePostAuthDestination` và `PermissionGate` điều chỉnh điều hướng/hiển thị; RLS, `has_branch_permission()`, khóa `FOR UPDATE` và kiểm tra server mới là ranh giới bảo mật. Nhãn vai trò (`RoleBadge` với biểu tượng + tên `Chủ cửa hàng`, `Quản lý · [tên chi nhánh]`, `Nhân viên · [tên chi nhánh]`, `Khách hàng`) chỉ đọc từ ngữ cảnh server, giữ logo `BrandLogoWordmark` đồng nhất trên desktop/mobile; nút `Đăng xuất` luôn chờ kết thúc phiên Supabase, xóa token/trạng thái client qua `clearClientAuthStorage`, xóa dữ liệu giỏ/yêu thích nhạy cảm trong UI và kiểm tra lại session khi trình duyệt phục hồi từ `pageshow` (bfcache).
 
 ## Bảng và nguồn quyền
 

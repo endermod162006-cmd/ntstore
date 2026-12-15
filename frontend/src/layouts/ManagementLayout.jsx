@@ -1,20 +1,20 @@
 import { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router'
+import { NavLink, Outlet } from 'react-router'
 import { ArrowLeft, LogOut, Menu, ShieldCheck, Store, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthProvider'
-import { MANAGEMENT_NAVIGATION, ROLE_LABEL } from '../auth/permissions'
+import { MANAGEMENT_NAVIGATION } from '../auth/permissions'
 import { BrandLogoWordmark } from '../components/BrandMark'
+import { RoleBadge } from '../components/RoleBadge'
 
 export default function ManagementLayout() {
   const auth = useAuth()
-  const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
   const items = MANAGEMENT_NAVIGATION.filter((item) => auth.hasPermission(item.permission))
 
   const handleSignOut = async () => {
-    const signOutPromise = auth.signOut()
-    navigate('/', { replace: true })
-    await signOutPromise
+    if (auth.isSigningOut) return
+    setMobileOpen(false)
+    await auth.signOut({ redirectTo: '/' })
   }
 
   return (
@@ -41,16 +41,29 @@ export default function ManagementLayout() {
 
       <div className="workspace-main">
         <header className="workspace-header">
-          <div>
+          <div className="workspace-header__identity">
             <span className="workspace-header__eyebrow">
               T-clothes{auth.branchName ? ` · Chi nhánh ${auth.branchName}` : auth.role === 'OWNER' ? ' · Toàn hệ thống' : ''}
             </span>
-            <strong>{ROLE_LABEL[auth.role] || 'Tài khoản'}</strong>
+            <RoleBadge
+              role={auth.role}
+              branchName={auth.branchName}
+              needsBranchAssignment={auth.needsBranchAssignment}
+            />
           </div>
           <div className="workspace-user">
             <span className="workspace-user__avatar" aria-hidden="true"><ShieldCheck size={18} /></span>
             <span className="workspace-user__details"><strong>{auth.profile?.fullName || auth.user?.email}</strong><small>{auth.user?.email}</small></span>
-            <button type="button" className="workspace-signout" onClick={handleSignOut}><LogOut size={16} aria-hidden="true" /><span>Đăng xuất</span></button>
+            <button
+              type="button"
+              className="workspace-signout"
+              onClick={handleSignOut}
+              disabled={auth.isSigningOut}
+              aria-busy={auth.isSigningOut ? 'true' : undefined}
+            >
+              <LogOut size={16} aria-hidden="true" />
+              <span>{auth.isSigningOut ? 'Đang đăng xuất...' : 'Đăng xuất'}</span>
+            </button>
           </div>
         </header>
         <main className="workspace-content" id="main-content">

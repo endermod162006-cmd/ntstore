@@ -21,11 +21,12 @@ import {
 } from 'lucide-react'
 import AuthPage from './components/AuthPage'
 import { BrandLogoWordmark } from './components/BrandMark'
+import { RoleBadge } from './components/RoleBadge'
 import { computeStaggerStyle, useRevealOnce } from './utils/scrollReveal'
 import { categoryTree as defaultCategoryTree, formatPrice, formatSold, productsByCategory } from './data/products'
 import { productMatchesCategoryFilter } from './data/categories'
 import { AuthLoadingState, ProtectedRoute } from './auth/ProtectedRoute'
-import { PERMISSION, hasPermission, safeInternalPath } from './auth/permissions'
+import { PERMISSION, hasPermission, resolvePostAuthDestination, roleHomeFromPermissions } from './auth/permissions'
 import { useAuth } from './auth/AuthProvider'
 import AccountLayout from './layouts/AccountLayout'
 import ManagementLayout from './layouts/ManagementLayout'
@@ -146,6 +147,10 @@ function Header({
   canFavorite,
   canCart,
   accountLabel,
+  isAuthenticated = false,
+  authRole = null,
+  branchName = '',
+  needsBranchAssignment = false,
 }) {
   const [openRootId, setOpenRootId] = useState(null)
   const [hoveredGroupId, setHoveredGroupId] = useState(null)
@@ -243,6 +248,15 @@ function Header({
         </nav>
         <div className="header-search"><SearchBar value={query} onChange={setQuery} onSubmit={onSearch} /></div>
         <div className="header-actions">
+          {isAuthenticated && authRole && (
+            <RoleBadge
+              role={authRole}
+              branchName={branchName}
+              needsBranchAssignment={needsBranchAssignment}
+              compact
+              className="header-role-pill"
+            />
+          )}
           <button className="icon-action" type="button" aria-label={accountLabel} title={accountLabel} onClick={onAccountNavigate}>
             <UserRound aria-hidden="true" /><span>{accountLabel}</span>
           </button>
@@ -259,6 +273,19 @@ function Header({
         <button className="mobile-menu-button" type="button" aria-label="Mở menu" onClick={() => onDialog({ type: 'menu' })}><Menu aria-hidden="true" /></button>
       </div>
       <div className="header-search-mobile page-container"><SearchBar compact value={query} onChange={setQuery} onSubmit={onSearch} /></div>
+      {isAuthenticated && authRole && (
+        <div className="header-role-strip page-container">
+          <button type="button" className="header-role-strip__btn" onClick={onAccountNavigate} aria-label={`${accountLabel} — mở khu vực tài khoản`}>
+            <RoleBadge
+              role={authRole}
+              branchName={branchName}
+              needsBranchAssignment={needsBranchAssignment}
+              compact
+            />
+            <span className="header-role-strip__link">{accountLabel}<ChevronRight size={14} aria-hidden="true" /></span>
+          </button>
+        </div>
+      )}
 
       {activeRoot && (
         <div
@@ -910,7 +937,12 @@ function AppDialog({
   onCheckout,
   onNavigateAuth,
   onAccountNavigate,
+  onSignOut,
+  isSigningOut = false,
   accountLabel,
+  authRole = null,
+  branchName = '',
+  needsBranchAssignment = false,
   isAuthenticated,
   canCart,
   isDemo,
@@ -943,9 +975,23 @@ function AppDialog({
           <nav className="drawer-nav" aria-label="Điều hướng nhanh">
             <DrawerCategoryMenu categoryTree={categoryTree} onClose={onClose} onCategoryNavigate={onCategoryNavigate} />
             <div className="drawer-auth-actions">
-              {isAuthenticated
-                ? <button type="button" className="button button--primary" onClick={() => { onClose(); onAccountNavigate() }}>{accountLabel}</button>
-                : <><button type="button" className="button button--primary" onClick={() => { onClose(); onNavigateAuth('login') }}>Đăng nhập</button><button type="button" className="button button--outline" onClick={() => { onClose(); onNavigateAuth('register') }}>Đăng ký</button></>}
+              {isAuthenticated ? (
+                <>
+                  {authRole && (
+                    <RoleBadge
+                      role={authRole}
+                      branchName={branchName}
+                      needsBranchAssignment={needsBranchAssignment}
+                    />
+                  )}
+                  <button type="button" className="button button--primary" onClick={() => { onClose(); onAccountNavigate() }}>{accountLabel}</button>
+                  <button type="button" className="button button--outline" onClick={() => void onSignOut()} disabled={isSigningOut}>
+                    {isSigningOut ? 'Đang đăng xuất...' : 'Đăng xuất'}
+                  </button>
+                </>
+              ) : (
+                <><button type="button" className="button button--primary" onClick={() => { onClose(); onNavigateAuth('login') }}>Đăng nhập</button><button type="button" className="button button--outline" onClick={() => { onClose(); onNavigateAuth('register') }}>Đăng ký</button></>
+              )}
             </div>
             <div className="drawer-note">Thời trang dễ phối cho mọi thành viên trong gia đình.</div>
           </nav>
@@ -999,18 +1045,8 @@ function ProductDialog({ product, canCart, onAddToCart, addStatus }) {
   )
 }
 
-function roleHomeFromPermissions(permissions) {
-  if (hasPermission(permissions, PERMISSION.managementAccess)) return '/management'
-  if (hasPermission(permissions, PERMISSION.accountAccess)) return '/account'
-  return '/'
-}
-
 function postAuthPath(permissions, requestedPath) {
-  const fallback = roleHomeFromPermissions(permissions)
-  const target = safeInternalPath(requestedPath, fallback)
-  if (target.startsWith('/management') && !hasPermission(permissions, PERMISSION.managementAccess)) return fallback
-  if (target.startsWith('/account') && !hasPermission(permissions, PERMISSION.accountAccess)) return fallback
-  return target
+  return resolvePostAuthDestination({ next: requestedPath, permissions })
 }
 
 function AuthEntryRoute({ mode, initialSubView = 'auth' }) {
@@ -1099,10 +1135,11 @@ function ShopLayout() {
   const cartCount = cart.items.reduce((sum, item) => sum + item.quantity, 0)
   const canFavorite = auth.hasPermission(PERMISSION.favoriteManage)
   const canCart = auth.status !== 'authenticated' || auth.hasPermission(PERMISSION.cartManage)
-  const canManage = auth.hasPermission(PERMISSION.managementAccess)
-  const canAccount = auth.hasPermission(PERMISSION.accountAccess)
+  const isAuthenticated = auth.status === 'authenticated'
+  const canManage = isAuthenticated && auth.hasPermission(PERMISSION.managementAccess)
+  const canAccount = isAuthenticated && auth.hasPermission(PERMISSION.accountAccess)
   const accountLabel = canManage ? 'Quản lý' : canAccount ? 'Tài khoản' : 'Đăng nhập'
-  const accountPath = canManage ? '/management' : canAccount ? '/account' : '/account'
+  const accountPath = canManage ? '/management' : canAccount ? '/account' : '/dang-nhap'
 
   useEffect(() => {
     if (!isSupabaseConfigured) return undefined
@@ -1131,6 +1168,10 @@ function ShopLayout() {
     setCartLoading(true)
     setCartError('')
     const userId = auth.status === 'authenticated' ? auth.user?.id : null
+    if (!userId) {
+      setAddStatus(null)
+      setFavoriteError('')
+    }
     const cartRequest = userId
       ? mergeGuestCartIntoCustomer(storefrontStoreId, userId)
       : loadCart(storefrontStoreId, null)
@@ -1166,7 +1207,14 @@ function ShopLayout() {
   }
   const navigateAccount = () => {
     if (canManage || canAccount) navigate(accountPath)
-    else navigate('/dang-nhap?next=%2Faccount')
+    else navigate('/dang-nhap')
+  }
+  const handleStorefrontSignOut = async () => {
+    setDialog(null)
+    setFavoriteIds(new Set())
+    setFavoriteError('')
+    setAddStatus(null)
+    await auth.signOut({ redirectTo: '/' })
   }
   const submitSearch = (event) => {
     event.preventDefault()
@@ -1252,10 +1300,10 @@ function ShopLayout() {
   return (
     <>
       <a href="#main-content" className="skip-link">Bỏ qua điều hướng</a>
-      <Header categoryTree={categoryTree} query={query} setQuery={setQuery} onSearch={submitSearch} favoriteCount={favoriteIds.size} cartCount={cartCount} onDialog={setDialog} onCategoryNavigate={navigateCategory} onNavigateAuth={navigateView} onAccountNavigate={navigateAccount} onHome={navigateHome} canFavorite={canFavorite} canCart={canCart} accountLabel={accountLabel} />
+      <Header categoryTree={categoryTree} query={query} setQuery={setQuery} onSearch={submitSearch} favoriteCount={favoriteIds.size} cartCount={cartCount} onDialog={setDialog} onCategoryNavigate={navigateCategory} onNavigateAuth={navigateView} onAccountNavigate={navigateAccount} onHome={navigateHome} canFavorite={canFavorite} canCart={canCart} accountLabel={accountLabel} isAuthenticated={isAuthenticated} authRole={isAuthenticated ? auth.role : null} branchName={isAuthenticated ? auth.branchName : ''} needsBranchAssignment={isAuthenticated ? auth.needsBranchAssignment : false} />
       <Outlet context={{ query, setQuery, submittedQuery, setSubmittedQuery, categoryTree, filteredByCategory, selectedSubcategoryByRoot, selectSubcategoryFilter, favoriteIds, toggleFavorite, setDialog, navigateCategory, canFavorite, catalogState, demoCatalog, favoriteError, storefrontBanners }} />
       <Footer onDialog={setDialog} isDemo={demoCatalog} />
-      <AppDialog dialog={dialog} onClose={() => setDialog(null)} categoryTree={categoryTree} onCategoryNavigate={navigateCategory} favoriteProducts={favoriteProducts} cartItems={cart.items} cartError={cartError || (cartLoading ? 'Đang tải giỏ hàng...' : '')} addStatus={addStatus && dialog?.product?.id && addStatus.id === dialog.product.id ? addStatus.message : ''} onCartQuantity={handleCartQuantity} onAddToCart={handleAddToCart} onCheckout={handleCheckout} onNavigateAuth={navigateView} onAccountNavigate={navigateAccount} accountLabel={accountLabel} isAuthenticated={auth.status === 'authenticated'} canCart={canCart} isDemo={demoCatalog} />
+      <AppDialog dialog={dialog} onClose={() => setDialog(null)} categoryTree={categoryTree} onCategoryNavigate={navigateCategory} favoriteProducts={favoriteProducts} cartItems={cart.items} cartError={cartError || (cartLoading ? 'Đang tải giỏ hàng...' : '')} addStatus={addStatus && dialog?.product?.id && addStatus.id === dialog.product.id ? addStatus.message : ''} onCartQuantity={handleCartQuantity} onAddToCart={handleAddToCart} onCheckout={handleCheckout} onNavigateAuth={navigateView} onAccountNavigate={navigateAccount} onSignOut={handleStorefrontSignOut} isSigningOut={auth.isSigningOut} accountLabel={accountLabel} authRole={isAuthenticated ? auth.role : null} branchName={isAuthenticated ? auth.branchName : ''} needsBranchAssignment={isAuthenticated ? auth.needsBranchAssignment : false} isAuthenticated={isAuthenticated} canCart={canCart} isDemo={demoCatalog} />
     </>
   )
 }
