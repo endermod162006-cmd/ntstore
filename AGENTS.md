@@ -7,16 +7,17 @@
 | Việc cần tìm | Nguồn chính |
 | --- | --- |
 | Tổng quan, lệnh chạy, trạng thái hiện tại | `README.md`, `package.json`, `PROJECT_STRUCTURE.md` |
-| Route và màn storefront, đăng nhập, account, management | `frontend/src/App.jsx`; màn nghiệp vụ tại `frontend/src/pages/` (`BranchOperationsPages.jsx`, `CommercePages.jsx`, `WorkspacePages.jsx`, `ChatPage.jsx`) |
-| Session, Google OAuth, RBAC phân tầng & route guard | `frontend/src/auth/`, `frontend/src/services/authService.js`, `frontend/src/services/supabaseClient.js`, `frontend/src/components/AuthPage.jsx` |
+| Route và màn storefront, đăng nhập, account, management | `frontend/src/App.jsx` (kèm `SupportChatWidget` ở góc dưới storefront); màn nghiệp vụ tại `frontend/src/pages/` (`BranchOperationsPages.jsx`, `CommercePages.jsx`, `WorkspacePages.jsx`, `ChatPage.jsx`) |
+| Session, Google OAuth, RBAC phân tầng & route guard | `frontend/src/auth/`, `frontend/src/services/authService.js`, `frontend/src/services/supabaseClient.js`, `frontend/src/components/AuthPage.jsx`, `frontend/src/components/RoleBadge.jsx` |
 | Chi nhánh, bán tại quầy (POS), phê duyệt, tồn kho, đơn online, báo cáo | `frontend/src/services/managementService.js`, `frontend/src/services/commerceService.js`, `frontend/src/services/cartService.js`, `frontend/src/pages/BranchOperationsPages.jsx`, `frontend/src/pages/CommercePages.jsx`, `frontend/src/pages/WorkspacePages.jsx` |
+| Chat hỗ trợ khách hàng realtime & thu hồi tin | `frontend/src/components/SupportChatWidget.jsx`, `frontend/src/components/ChatThreadMessages.jsx`, `frontend/src/hooks/useSupportChat.js`, `frontend/src/pages/ChatPage.jsx`, `frontend/src/services/chatService.js`, `frontend/src/utils/chatHelpers.js` |
 | Danh mục và dữ liệu mẫu | `frontend/src/data/`; dữ liệu mẫu không phải dữ liệu production |
 | CSS, hiệu ứng cuộn & hệ màu | `frontend/src/styles/`, `frontend/src/utils/scrollReveal.js`, `frontend/COLOR_SYSTEM.md` |
 | Image API riêng | `backend/src/`, `backend/README.md`; `frontend/src/services/imageProcessingService.js`; proxy trong `frontend/vite.config.js` |
-| Schema, chi nhánh, RBAC, đối soát kho, phê duyệt, RLS, RPC | `supabase/migrations/` (bao gồm `20261215000100_branches_rbac_approvals_reporting.sql`, `20261215000200_service_role_table_grants.sql`) |
+| Schema, chi nhánh, RBAC, chat realtime, đối soát kho, RLS, RPC | `supabase/migrations/` (gồm `20261215000100_branches_rbac_approvals_reporting.sql`, `20261215000200_service_role_table_grants.sql`, `20261216000100_realtime_support_chat_v2.sql`) |
 | Supabase Edge Functions | `supabase/functions/` gồm `auth-context`, `login-with-identifier`, `staff-invitations`, `bootstrap-owner` |
 | Cấu hình Auth và hướng dẫn deploy | `supabase/config.toml`, `docs/architecture/auth-rbac.md`, `docs/deployment/supabase-vercel.md`, `frontend/vercel.json` |
-| Test | `frontend/tests/` (gồm `auth-access.test.js`, `rbac-branches.test.js`, `scroll-reveal.test.js`), `backend/tests/`; script ở `package.json` |
+| Test | `frontend/tests/` (`auth-access.test.js`, `rbac-branches.test.js`, `chat.test.js`, `scroll-reveal.test.js`), `backend/tests/`; script ở `package.json` |
 
 Luồng chính: trình duyệt → React/Vite → Supabase Auth (email hoặc Google), Data API/RPC (`OWNER` → `BRANCH_MANAGER` → `SALES_STAFF`, `CUSTOMER`, Guest) và Edge Functions. Image API Node trong `backend/` là dịch vụ riêng cho xử lý ảnh; `npm run dev` ở gốc chạy image API và Vite. Vercel build `frontend/`; Supabase và image API cần cấu hình, triển khai riêng. Sơ đồ route thực tế nằm ở cuối `frontend/src/App.jsx`; không coi sơ đồ này là bằng chứng một chức năng đã hoạt động trên production.
 

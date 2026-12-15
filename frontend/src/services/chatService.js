@@ -5,83 +5,105 @@ function requireClient() {
   return supabase
 }
 
-export async function listConversations() {
-  const client = requireClient()
-  const { data, error } = await client.from('conversations')
-    .select('id, store_id, customer_id, assigned_staff_id, status, is_pinned, updated_at')
-    .order('is_pinned', { ascending: false })
-    .order('updated_at', { ascending: false })
-  if (error) throw error
-  const conversations = data || []
-  if (!conversations.length) return []
-
-  const { data: messages, error: messagesError } = await client.from('messages')
-    .select('id, conversation_id, sender_id, body, created_at, is_pinned')
-    .in('conversation_id', conversations.map((item) => item.id))
-    .order('created_at', { ascending: false })
-  if (messagesError) throw messagesError
-  const latestByConversation = new Map()
-  for (const message of messages || []) {
-    if (!latestByConversation.has(message.conversation_id)) latestByConversation.set(message.conversation_id, message)
-  }
-  return conversations.map((conversation) => ({
-    ...conversation,
-    latestMessage: latestByConversation.get(conversation.id) || null,
-  }))
-}
-
-export async function listMessages(conversationId) {
-  const { data, error } = await requireClient().from('messages')
-    .select('id, conversation_id, sender_id, body, created_at, is_pinned, pinned_by')
-    .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: true })
-  if (error) throw error
-  return data || []
-}
-
-export async function createConversation(initialMessage) {
-  const client = requireClient()
-  const { data: store, error: storeError } = await client.from('stores')
+async function resolveActiveStoreId(client) {
+  const { data: store, error } = await client
+    .from('stores')
     .select('id, slug')
     .eq('is_active', true)
     .order('slug', { ascending: true })
     .limit(1)
     .maybeSingle()
-  if (storeError) throw storeError
-  if (!store) throw new Error('Cửa hàng chưa sẵn sàng nhận tin nhắn.')
-  const { data, error } = await client.rpc('create_customer_conversation', {
-    _store_id: store.id,
+  if (error) throw error
+  if (!store?.id) throw new Error('Cửa hàng chưa sẵn sàng nhận tin nhắn.')
+  return store.id
+}
+
+export async function listSupportBranches(storeId = null) {
+  const client = requireClient()
+  const targetStoreId = storeId || await resolveActiveStoreId(client)
+  const { data, error } = await client
+    .from('branches')
+    .select('id, code, name, is_active, is_default_online, sort_order')
+    .eq('store_id', targetStoreId)
+    .eq('is_active', true)
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true })
+  if (error) throw error
+  return { storeId: targetStoreId, branches: data || [] }
+}
+
+export async function listConversations() {
+  const { data, error } = await requireClient().rpc('list_chat_conversations_v2')
+  if (error) throw error
+  return Array.isArray(data) ? data : []
+}
+
+export async function listMessages(conversationId) {
+  const { data, error } = await requireClient().rpc('list_chat_messages_v2', {
+    _conversation_id: conversationId,
+  })
+  if (error) throw error
+  return Array.isArray(data) ? data : []
+}
+
+export async function createConversation({
+  storeId = null,
+  branchId = null,
+  initialMessage,
+  clientMessageId = null,
+}) {
+  const client = requireClient()
+  const resolvedStoreId = storeId || await resolveActiveStoreId(client)
+  const { data, error } = await client.rpc('create_customer_conversation_v2', {
+    _store_id: resolvedStoreId,
     _initial_message: initialMessage,
+    _branch_id: branchId || null,
+    _client_message_id: clientMessageId || null,
   })
   if (error) throw error
   return data
 }
 
-export async function sendMessage(conversationId, senderId, body) {
-  const { data, error } = await requireClient().from('messages')
-    .insert({ conversation_id: conversationId, sender_id: senderId, body: body.trim() })
-    .select('id, conversation_id, sender_id, body, created_at, is_pinned, pinned_by')
-    .single()
+export async function sendMessage({ conversationId, body, clientMessageId = null }) {
+  const { data, error } = await requireClient().rpc('send_chat_message_v2', {
+    _conversation_id: conversationId,
+    _body: body,
+    _client_message_id: clientMessageId || null,
+  })
   if (error) throw error
   return data
 }
 
-export async function markMessageRead(messageId, userId) {
-  const { error } = await requireClient().from('message_reads').upsert({
-    message_id: messageId,
-    user_id: userId,
-    read_at: new Date().toISOString(),
-  }, { onConflict: 'message_id,user_id' })
+export async function recallMessage(messageId, reason = '') {
+  const { data, error } = await requireClient().rpc('recall_chat_message_v2', {
+    _message_id: messageId,
+    _reason: reason,
+  })
+  if (error) throw error
+  return data
+}
+
+export async function markConversationRead(conversationId) {
+  const { data, error } = await requireClient().rpc('mark_chat_conversation_read_v2', {
+    _conversation_id: conversationId,
+  })
+  if (error) throw error
+  return data
+}
+
+export async function claimConversation(conversationId) {
+  const { error } = await requireClient().rpc('claim_conversation_v2', {
+    _conversation_id: conversationId,
+  })
   if (error) throw error
 }
 
 export async function listInternalNotes(conversationId) {
-  const { data, error } = await requireClient().from('internal_notes')
-    .select('id, author_id, body, created_at')
-    .eq('conversation_id', conversationId)
-    .order('created_at', { ascending: true })
+  const { data, error } = await requireClient().rpc('list_chat_internal_notes_v2', {
+    _conversation_id: conversationId,
+  })
   if (error) throw error
-  return data || []
+  return Array.isArray(data) ? data : []
 }
 
 export async function addInternalNote(conversationId, authorId, body) {
@@ -93,16 +115,20 @@ export async function addInternalNote(conversationId, authorId, body) {
   if (error) throw error
 }
 
-export async function listStoreStaff(storeId) {
-  const { data, error } = await requireClient().rpc('list_store_staff', { _store_id: storeId })
+export async function listStoreStaff(storeId, branchId = null) {
+  const { data, error } = await requireClient().rpc('list_chat_assignable_staff', {
+    _store_id: storeId,
+    _branch_id: branchId || null,
+  })
   if (error) throw error
   return data || []
 }
 
-export async function assignConversation(conversationId, staffId) {
-  const { error } = await requireClient().rpc('assign_conversation', {
+export async function assignConversation({ conversationId, branchId = null, staffId = null }) {
+  const { error } = await requireClient().rpc('assign_conversation_v2', {
     _conversation_id: conversationId,
-    _staff_id: staffId,
+    _branch_id: branchId || null,
+    _staff_id: staffId || null,
   })
   if (error) throw error
 }
@@ -131,17 +157,107 @@ export async function pinMessage(messageId, pinned) {
   if (error) throw error
 }
 
-export function subscribeMessages(conversationId, onMessage, onStatus) {
+function normalizeCustomerRealtimeEvent(row) {
+  if (!row?.message_id) return null
+  const isOwn = Boolean(row.is_from_customer)
+  return {
+    id: row.message_id,
+    conversation_id: row.conversation_id,
+    sender_kind: row.sender_kind,
+    is_own: isOwn,
+    sender_label: isOwn ? 'Bạn' : 'Hỗ trợ T-clothes',
+    sender_role_label: isOwn ? 'Khách hàng' : 'Hỗ trợ T-clothes',
+    body: row.body,
+    is_recalled: Boolean(row.is_recalled),
+    is_pinned: Boolean(row.is_pinned),
+    recalled_at: row.recalled_at || null,
+    client_message_id: isOwn ? row.client_message_id || null : null,
+    created_at: row.created_at,
+  }
+}
+
+/**
+ * Subscribe customer browser strictly to sanitized customer projection tables (never raw staff IDs).
+ */
+export function subscribeCustomerChat({ userId, onThreadEvent, onMessageEvent, onStatus }) {
   const client = requireClient()
-  const channel = client.channel(`conversation:${conversationId}:${crypto.randomUUID()}`)
-    .on('postgres_changes', {
-      event: '*',
-      schema: 'public',
-      table: 'messages',
-      filter: `conversation_id=eq.${conversationId}`,
-    }, (payload) => {
-      if (payload.new?.id) onMessage(payload.new)
-    })
-    .subscribe(onStatus)
-  return () => { void client.removeChannel(channel) }
+  const channel = client
+    .channel(`customer-chat:${userId}:${crypto.randomUUID()}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'chat_customer_threads',
+        filter: `customer_id=eq.${userId}`,
+      },
+      (payload) => {
+        if (payload.new?.conversation_id) onThreadEvent?.(payload.new)
+      },
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'chat_customer_events',
+        filter: `customer_id=eq.${userId}`,
+      },
+      (payload) => {
+        const message = normalizeCustomerRealtimeEvent(payload.new)
+        if (message) onMessageEvent?.(message, payload.eventType)
+      },
+    )
+    .subscribe((status) => onStatus?.(status))
+
+  return () => {
+    void client.removeChannel(channel)
+  }
+}
+
+/**
+ * Subscribe internal staff/manager/owner inbox to RLS-scoped store/branch conversations, messages & read receipts.
+ */
+export function subscribeInternalInbox({ onConversationEvent, onMessageEvent, onReadEvent, onStatus }) {
+  const client = requireClient()
+  const channel = client
+    .channel(`internal-chat-inbox:${crypto.randomUUID()}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'conversations',
+      },
+      (payload) => {
+        if (payload.new?.id) onConversationEvent?.(payload.new, payload.eventType)
+      },
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'messages',
+      },
+      (payload) => {
+        if (payload.new?.id) onMessageEvent?.(payload.new, payload.eventType)
+      },
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'message_reads',
+      },
+      (payload) => {
+        if (payload.new?.message_id) onReadEvent?.(payload.new)
+      },
+    )
+    .subscribe((status) => onStatus?.(status))
+
+  return () => {
+    void client.removeChannel(channel)
+  }
 }
