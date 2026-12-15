@@ -112,14 +112,112 @@ export function hasRole(role, requiredRole) {
   return role === requiredRole
 }
 
+const AUTH_ENTRY_PATHS = ['/dang-nhap', '/dang-ky', '/quen-mat-khau', '/auth/callback', '/reset-password']
+
 export function safeInternalPath(candidate, fallback = '/') {
   if (typeof candidate !== 'string' || !candidate.startsWith('/') || candidate.startsWith('//') || candidate.includes('\\')) {
     return fallback
   }
+  const baseOrigin = typeof window !== 'undefined' && window.location?.origin
+    ? window.location.origin
+    : 'https://tclothes.local'
   try {
-    const parsed = new URL(candidate, window.location.origin)
-    return parsed.origin === window.location.origin ? `${parsed.pathname}${parsed.search}${parsed.hash}` : fallback
+    const parsed = new URL(candidate, baseOrigin)
+    return parsed.origin === baseOrigin ? `${parsed.pathname}${parsed.search}${parsed.hash}` : fallback
   } catch {
     return fallback
   }
+}
+
+/**
+ * Format a verified server role and branch scope into non-color-only badge metadata.
+ * Returns null for unknown/unverified roles so client UI never fabricates a role.
+ */
+export function formatRoleBadge({ role, branchName = '', needsBranchAssignment = false } = {}) {
+  const cleanBranch = String(branchName ?? '').trim()
+  switch (role) {
+    case 'OWNER':
+      return {
+        role,
+        label: 'Chủ cửa hàng',
+        scopeLabel: 'Toàn cửa hàng',
+        tone: 'owner',
+        iconKey: 'owner',
+      }
+    case 'BRANCH_MANAGER': {
+      const hasBranch = Boolean(cleanBranch) && !needsBranchAssignment
+      return {
+        role,
+        label: hasBranch ? `Quản lý · ${cleanBranch}` : 'Quản lý · Chưa gán chi nhánh',
+        scopeLabel: hasBranch ? `Chi nhánh ${cleanBranch}` : 'Chưa gán chi nhánh',
+        tone: 'manager',
+        iconKey: 'manager',
+      }
+    }
+    case 'SALES_STAFF': {
+      const hasBranch = Boolean(cleanBranch) && !needsBranchAssignment
+      return {
+        role,
+        label: hasBranch ? `Nhân viên · ${cleanBranch}` : 'Nhân viên · Chưa gán chi nhánh',
+        scopeLabel: hasBranch ? `Chi nhánh ${cleanBranch}` : 'Chưa gán chi nhánh',
+        tone: 'staff',
+        iconKey: 'staff',
+      }
+    }
+    case 'CUSTOMER':
+      return {
+        role,
+        label: 'Khách hàng',
+        scopeLabel: 'Tài khoản mua sắm',
+        tone: 'customer',
+        iconKey: 'customer',
+      }
+    default:
+      return null
+  }
+}
+
+/**
+ * Determine default home route for a verified permission set.
+ */
+export function roleHomeFromPermissions(permissions) {
+  if (hasPermission(permissions, PERMISSION.managementAccess)) return '/management'
+  if (hasPermission(permissions, PERMISSION.accountAccess)) return '/account'
+  return '/'
+}
+
+/**
+ * Resolve post-authentication redirect target strictly against server-verified permissions.
+ */
+export function resolvePostAuthDestination({ next = '', permissions = [] } = {}) {
+  const fallback = roleHomeFromPermissions(permissions)
+  const target = safeInternalPath(next, fallback)
+  const pathname = target.split('?')[0].split('#')[0]
+
+  if (AUTH_ENTRY_PATHS.some((entry) => pathname === entry || pathname.startsWith(`${entry}/`))) {
+    return fallback
+  }
+
+  if (pathname === '/management' || pathname.startsWith('/management/')) {
+    if (!hasPermission(permissions, PERMISSION.managementAccess)) return fallback
+    const matched = MANAGEMENT_NAVIGATION.find(
+      (item) => item.path !== '/management' && (pathname === item.path || pathname.startsWith(`${item.path}/`)),
+    )
+    if (matched && !hasPermission(permissions, matched.permission)) return fallback
+    return target
+  }
+
+  if (pathname === '/account' || pathname.startsWith('/account/')) {
+    if (!hasPermission(permissions, PERMISSION.accountAccess)) return fallback
+    if ((pathname === '/account/checkout' || pathname.startsWith('/account/checkout/')) && !hasPermission(permissions, PERMISSION.checkoutCreate)) {
+      return fallback
+    }
+    const matched = ACCOUNT_NAVIGATION.find(
+      (item) => pathname === item.path || pathname.startsWith(`${item.path}/`),
+    )
+    if (matched && !hasPermission(permissions, matched.permission)) return fallback
+    return target
+  }
+
+  return target
 }

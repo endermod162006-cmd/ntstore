@@ -468,3 +468,125 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex='0']:focus
 
 .hero--managed .hero__image { width: 100%; height: 100%; right: 0; bottom: 0; border-radius: 0; mix-blend-mode: normal; mask-image: none; object-position: center; }
 .hero--managed .hero__art .image-fallback { width: 100%; height: 100%; right: 0; bottom: 0; border-radius: 0; }
+
+/* Non-color-only Role & Branch Badges */
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 11px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.role-badge.is-compact {
+  padding: 4px 9px;
+  font-size: 11px;
+}
+
+.role-badge__icon {
+  flex: 0 0 auto;
+}
+
+.role-badge__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.role-badge--owner {
+  border-color: color-mix(in srgb, var(--brand-emerald) 45%, transparent);
+  background: color-mix(in srgb, var(--brand-emerald) 14%, var(--surface-card));
+  color: var(--accent-active);
+}
+
+.role-badge--manager {
+  border-color: color-mix(in srgb, var(--brand-jade) 48%, transparent);
+  background: var(--info-bg);
+  color: var(--info-text);
+}
+
+.role-badge--staff {
+  border-color: color-mix(in srgb, var(--warning-text) 30%, transparent);
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+
+.role-badge--customer {
+  border-color: var(--border-subtle);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+.header-role-pill {
+  max-width: 230px;
+  margin-right: 4px;
+}
+
+.header-role-strip {
+  display: none;
+}
+
+.drawer-auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.drawer-auth-actions .role-badge {
+  flex-basis: 100%;
+  width: fit-content;
+}
+
+@media (max-width: 760px) {
+  .header-role-pill {
+    display: none;
+  }
+
+  .header-role-strip {
+    display: flex;
+    padding-bottom: 10px;
+  }
+
+  .header-role-strip__btn {
+    width: 100%;
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 10px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: border-color var(--transition-fast), background var(--transition-fast);
+  }
+
+  .header-role-strip__btn:hover {
+    border-color: var(--border-control);
+    background: var(--bg-secondary);
+  }
+
+  .header-role-strip__btn .role-badge {
+    min-width: 0;
+  }
+
+  .header-role-strip__link {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--accent-hover);
+    font-size: 12px;
+    font-weight: 700;
+  }
+}

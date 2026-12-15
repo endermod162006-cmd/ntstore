@@ -573,6 +573,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 8px;
   border: 0;
   border-radius: 999px;
   background: linear-gradient(135deg, var(--accent-primary), var(--accent-hover));
@@ -612,9 +613,55 @@
   line-height: 1.5;
 }
 
-.auth-status svg {
+.auth-status__icon {
   flex: 0 0 auto;
   margin-top: 1px;
+}
+
+.auth-status__content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex: 1;
+  min-width: 0;
+}
+
+.auth-status__retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: var(--surface-card);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--transition-fast), opacity var(--transition-fast);
+}
+
+.auth-status__retry:hover:not(:disabled) {
+  background: var(--bg-primary);
+}
+
+.auth-status__retry:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.auth-inline-spinner {
+  flex: 0 0 auto;
+  animation: auth-spin 0.85s linear infinite;
+}
+
+@keyframes auth-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .auth-status--info {
@@ -673,11 +720,18 @@
   transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
 }
 
-.auth-google-btn:hover {
+.auth-google-btn:hover:not(:disabled) {
   background: var(--bg-primary);
   border-color: var(--border-control);
   transform: translateY(-1px);
   box-shadow: var(--shadow-card);
+}
+
+.auth-google-btn:disabled {
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  opacity: 0.78;
+  cursor: wait;
 }
 
 .social-btn__icon {
@@ -810,5 +864,16 @@
 
   .auth-title {
     font-size: 23px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-inline-spinner,
+  .auth-panel__body,
+  .auth-card,
+  .auth-showcase__image {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
   }
 }
