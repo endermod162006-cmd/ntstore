@@ -17,16 +17,16 @@ ntstore/
 │   │   ├── assets/                   # Ảnh giao diện và logo T-clothes
 │   │   ├── auth/                     # AuthProvider (bfcache/silent refresh/signOut), quyền tập trung (formatRoleBadge, resolvePostAuthDestination), route guards
 │   │   ├── components/               # Biểu mẫu xác thực, BrandMark, RoleBadge, SupportChatWidget, ChatThreadMessages và image-studio modal
-│   │   ├── data/                     # Danh mục cố định 105 loại sản phẩm (categories.js) và dữ liệu minh họa storefront
+│   │   ├── data/                     # Danh mục cố định 105 loại sản phẩm (categories.js), 16 trang thông tin/chính sách footer (footerPages.js) và dữ liệu minh họa storefront
 │   │   ├── hooks/                    # Hook useSupportChat dùng chung cho widget storefront và ChatPage realtime
 │   │   ├── layouts/                  # AccountLayout và ManagementLayout (nhãn vai trò/chi nhánh & đăng xuất an toàn)
-│   │   ├── pages/                    # Auth, BranchOperationsPages (chi nhánh/POS/duyệt/báo cáo), CommercePages, WorkspacePages, ChatPage
+│   │   ├── pages/                    # Auth, BranchOperationsPages (chi nhánh/POS/duyệt/báo cáo), CommercePages, WorkspacePages, ChatPage, FooterInfoPage (layout dùng chung cho 16 trang footer)
 │   │   ├── services/                 # Supabase auth, storefront, cart, commerce, chat, management và imageProcessingService
 │   │   ├── styles/                   # Token màu, storefront, auth và workspace
 │   │   ├── utils/                    # Validate biểu mẫu, authStorage, chatHelpers, scrollReveal, mã sản phẩm/SKU và phân tích ảnh
 │   │   ├── App.jsx                   # React Router và route theo permission
 │   │   └── main.jsx                  # BrowserRouter, AuthProvider và stylesheet
-│   ├── tests/                        # Unit test quyền, RBAC/chi nhánh, hiệu ứng cuộn (scroll-reveal), danh mục cố định, redirect, validate, mã sản phẩm và studio ảnh
+│   ├── tests/                        # Unit test quyền, RBAC/chi nhánh, chat realtime, trang footer (footer-pages), hiệu ứng cuộn (scroll-reveal), danh mục cố định, redirect, validate, mã sản phẩm và studio ảnh
 │   ├── .env.example                  # Biến Vite mẫu, không chứa khóa thật
 │   ├── package.json
 │   ├── vercel.json                   # Rewrite để tải lại các client-side route
@@ -68,7 +68,7 @@ ntstore/
 
 | Phần | Hiện trạng |
 |---|---|
-| Storefront | Khi Supabase cấu hình, trang chủ đọc sản phẩm/danh mục/ảnh từ database; catalog mẫu chỉ dùng development chưa cấu hình |
+| Storefront | Khi Supabase cấu hình, trang chủ đọc sản phẩm/danh mục/ảnh từ database và footer hiển thị dữ liệu thật (`branches`, `store_settings`, `banners`) kèm 16 route hướng dẫn/chính sách; catalog mẫu chỉ dùng development chưa cấu hình |
 | Authentication | Có luồng email/username/mật khẩu, Google OAuth, khôi phục/đặt lại mật khẩu và session |
 | RBAC & Branches | Phân cấp `OWNER → BRANCH_MANAGER → SALES_STAFF`, `CUSTOMER`, Guest; bảng `branches` (`Hà Nội`, `TP. Hồ Chí Minh`) và chuyển đổi an toàn vai trò `STAFF` cũ |
 | Nhân sự & Phân công | Edge Function `staff-invitations` + RPC phân công vai trò/chi nhánh; `BRANCH_MANAGER` chỉ quản lý `SALES_STAFF` cùng chi nhánh |
