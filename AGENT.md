@@ -37,8 +37,8 @@ Không nói một chức năng “đang hoạt động trên production” chỉ
 - `frontend/src/pages/WorkspacePages.jsx`: dashboard, hồ sơ, quản lý/phân công nhân sự theo chi nhánh và router dispatch module.
 - `frontend/src/pages/CommercePages.jsx`, `ChatPage.jsx`: tồn kho chi nhánh & đối soát tồn cũ, đơn hàng gắn chi nhánh, checkout COD chọn/tự gán chi nhánh, catalog và hộp thư hỗ trợ realtime `/account/messages` và `/management/messages`.
 - `frontend/src/services/`: Supabase client, auth, storefront, cart, commerce, `chatService` (Realtime + RPC bảo mật), management (`branches`, `POS`, `stock_requests`, `revenue`).
-- `frontend/src/styles/`: `tokens.css`, `app.css` (kèm hiệu ứng xuất hiện thẻ trang chủ bằng `transform`/`opacity`, hỗ trợ `prefers-reduced-motion` và widget chat góc dưới), `workspace.css` và các stylesheet storefront/auth; `COLOR_SYSTEM.md` là quy chuẩn màu.
-- `frontend/tests/`: unit test (`auth-access.test.js`, `rbac-branches.test.js`, `chat.test.js`, `scroll-reveal.test.js`, `fixed-categories.test.js`, `demo-catalog.test.js`, `image-studio.test.js`, `product-code.test.js`).
+- `frontend/src/styles/`: `tokens.css`, `app.css` (slider trang chủ `HeroSliderShowcase` / `ManagedBannerSlider` tự chuyển 5 giây qua `frontend/src/utils/heroSlider.js`, hiệu ứng xuất hiện thẻ trang chủ, hỗ trợ `prefers-reduced-motion` và widget chat góc dưới), `workspace.css` và các stylesheet storefront/auth; `COLOR_SYSTEM.md` là quy chuẩn màu.
+- `frontend/tests/`: unit test (`auth-access.test.js`, `rbac-branches.test.js`, `chat.test.js`, `hero-slider.test.js`, `footer-pages.test.js`, `scroll-reveal.test.js`, `fixed-categories.test.js`, `demo-catalog.test.js`, `image-studio.test.js`, `product-code.test.js`).
 - `supabase/migrations/`: nguồn schema duy nhất (`20261207000100` → `20261216000100`).
 - `supabase/functions/`: endpoint Edge Function (`auth-context`, `login-with-identifier`, `staff-invitations`, `bootstrap-owner`).
 - `docs/architecture/`, `docs/deployment/`: kiến trúc RBAC/chi nhánh/phê duyệt và hướng dẫn Supabase/Vercel.
