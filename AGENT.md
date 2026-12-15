@@ -29,16 +29,17 @@ Không nói một chức năng “đang hoạt động trên production” chỉ
 
 - `frontend/src/App.jsx`: route public, account và management (bao gồm `/management/branches`, `/management/pos`, `/management/approvals`).
 - `frontend/src/auth/`: AuthProvider (kèm `branchId`, `branchName`, `needsBranchAssignment`), permission constants/helpers, gates và protected route.
-- `frontend/src/components/`: AuthPage, AuthField, BrandMark.
+- `frontend/src/components/`: `AuthPage`, `AuthField`, `BrandMark`, `RoleBadge`, `SupportChatWidget`, `ChatThreadMessages`.
+- `frontend/src/hooks/`: `useSupportChat` quản lý danh sách hội thoại, realtime, gửi lạc quan + thử lại bằng `client_message_id`, thu hồi và đếm chưa đọc dùng chung giữa widget trang chủ và trang chat đầy đủ.
 - `frontend/src/data/`: danh mục cố định 105 loại sản phẩm (`categories.js`) và sản phẩm minh họa; không coi là dữ liệu production.
 - `frontend/src/layouts/`: AccountLayout, ManagementLayout (hiển thị chi nhánh và cảnh báo nếu chưa phân công chi nhánh).
 - `frontend/src/pages/BranchOperationsPages.jsx`: quản lý chi nhánh, bán tại quầy (POS), hàng chờ duyệt, phiếu nhập và báo cáo doanh thu hợp nhất.
 - `frontend/src/pages/WorkspacePages.jsx`: dashboard, hồ sơ, quản lý/phân công nhân sự theo chi nhánh và router dispatch module.
-- `frontend/src/pages/CommercePages.jsx`, `ChatPage.jsx`: tồn kho chi nhánh & đối soát tồn cũ, đơn hàng gắn chi nhánh, checkout COD chọn/tự gán chi nhánh, catalog và chat text.
-- `frontend/src/services/`: Supabase client, auth, storefront, cart, commerce, chat, management (`branches`, `POS`, `stock_requests`, `revenue`).
-- `frontend/src/styles/`: `tokens.css`, `app.css` (kèm hiệu ứng xuất hiện thẻ trang chủ bằng `transform`/`opacity` và hỗ trợ `prefers-reduced-motion`), `workspace.css` và các stylesheet storefront/auth; `COLOR_SYSTEM.md` là quy chuẩn màu.
-- `frontend/tests/`: unit test (`auth-access.test.js`, `rbac-branches.test.js`, `scroll-reveal.test.js`, `fixed-categories.test.js`, `demo-catalog.test.js`, `image-studio.test.js`, `product-code.test.js`).
-- `supabase/migrations/`: nguồn schema duy nhất (`20261207000100` → `20261215000200`).
+- `frontend/src/pages/CommercePages.jsx`, `ChatPage.jsx`: tồn kho chi nhánh & đối soát tồn cũ, đơn hàng gắn chi nhánh, checkout COD chọn/tự gán chi nhánh, catalog và hộp thư hỗ trợ realtime `/account/messages` và `/management/messages`.
+- `frontend/src/services/`: Supabase client, auth, storefront, cart, commerce, `chatService` (Realtime + RPC bảo mật), management (`branches`, `POS`, `stock_requests`, `revenue`).
+- `frontend/src/styles/`: `tokens.css`, `app.css` (kèm hiệu ứng xuất hiện thẻ trang chủ bằng `transform`/`opacity`, hỗ trợ `prefers-reduced-motion` và widget chat góc dưới), `workspace.css` và các stylesheet storefront/auth; `COLOR_SYSTEM.md` là quy chuẩn màu.
+- `frontend/tests/`: unit test (`auth-access.test.js`, `rbac-branches.test.js`, `chat.test.js`, `scroll-reveal.test.js`, `fixed-categories.test.js`, `demo-catalog.test.js`, `image-studio.test.js`, `product-code.test.js`).
+- `supabase/migrations/`: nguồn schema duy nhất (`20261207000100` → `20261216000100`).
 - `supabase/functions/`: endpoint Edge Function (`auth-context`, `login-with-identifier`, `staff-invitations`, `bootstrap-owner`).
 - `docs/architecture/`, `docs/deployment/`: kiến trúc RBAC/chi nhánh/phê duyệt và hướng dẫn Supabase/Vercel.
 - `PROJECT_STRUCTURE.md`: cây chi tiết và trạng thái module.

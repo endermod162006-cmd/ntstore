@@ -22,6 +22,7 @@ import {
 import AuthPage from './components/AuthPage'
 import { BrandLogoWordmark } from './components/BrandMark'
 import { RoleBadge } from './components/RoleBadge'
+import { SupportChatWidget } from './components/SupportChatWidget'
 import { computeStaggerStyle, useRevealOnce } from './utils/scrollReveal'
 import { categoryTree as defaultCategoryTree, formatPrice, formatSold, productsByCategory } from './data/products'
 import { productMatchesCategoryFilter } from './data/categories'
@@ -1303,6 +1304,7 @@ function ShopLayout() {
       <Header categoryTree={categoryTree} query={query} setQuery={setQuery} onSearch={submitSearch} favoriteCount={favoriteIds.size} cartCount={cartCount} onDialog={setDialog} onCategoryNavigate={navigateCategory} onNavigateAuth={navigateView} onAccountNavigate={navigateAccount} onHome={navigateHome} canFavorite={canFavorite} canCart={canCart} accountLabel={accountLabel} isAuthenticated={isAuthenticated} authRole={isAuthenticated ? auth.role : null} branchName={isAuthenticated ? auth.branchName : ''} needsBranchAssignment={isAuthenticated ? auth.needsBranchAssignment : false} />
       <Outlet context={{ query, setQuery, submittedQuery, setSubmittedQuery, categoryTree, filteredByCategory, selectedSubcategoryByRoot, selectSubcategoryFilter, favoriteIds, toggleFavorite, setDialog, navigateCategory, canFavorite, catalogState, demoCatalog, favoriteError, storefrontBanners }} />
       <Footer onDialog={setDialog} isDemo={demoCatalog} />
+      <SupportChatWidget suppressed={Boolean(dialog)} />
       <AppDialog dialog={dialog} onClose={() => setDialog(null)} categoryTree={categoryTree} onCategoryNavigate={navigateCategory} favoriteProducts={favoriteProducts} cartItems={cart.items} cartError={cartError || (cartLoading ? 'Đang tải giỏ hàng...' : '')} addStatus={addStatus && dialog?.product?.id && addStatus.id === dialog.product.id ? addStatus.message : ''} onCartQuantity={handleCartQuantity} onAddToCart={handleAddToCart} onCheckout={handleCheckout} onNavigateAuth={navigateView} onAccountNavigate={navigateAccount} onSignOut={handleStorefrontSignOut} isSigningOut={auth.isSigningOut} accountLabel={accountLabel} authRole={isAuthenticated ? auth.role : null} branchName={isAuthenticated ? auth.branchName : ''} needsBranchAssignment={isAuthenticated ? auth.needsBranchAssignment : false} isAuthenticated={isAuthenticated} canCart={canCart} isDemo={demoCatalog} />
     </>
   )

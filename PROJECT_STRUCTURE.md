@@ -16,13 +16,14 @@ ntstore/
 │   ├── src/
 │   │   ├── assets/                   # Ảnh giao diện và logo T-clothes
 │   │   ├── auth/                     # AuthProvider (bfcache/silent refresh/signOut), quyền tập trung (formatRoleBadge, resolvePostAuthDestination), route guards
-│   │   ├── components/               # Biểu mẫu xác thực, BrandMark, RoleBadge và image-studio modal dùng lại được
+│   │   ├── components/               # Biểu mẫu xác thực, BrandMark, RoleBadge, SupportChatWidget, ChatThreadMessages và image-studio modal
 │   │   ├── data/                     # Danh mục cố định 105 loại sản phẩm (categories.js) và dữ liệu minh họa storefront
+│   │   ├── hooks/                    # Hook useSupportChat dùng chung cho widget storefront và ChatPage realtime
 │   │   ├── layouts/                  # AccountLayout và ManagementLayout (nhãn vai trò/chi nhánh & đăng xuất an toàn)
 │   │   ├── pages/                    # Auth, BranchOperationsPages (chi nhánh/POS/duyệt/báo cáo), CommercePages, WorkspacePages, ChatPage
 │   │   ├── services/                 # Supabase auth, storefront, cart, commerce, chat, management và imageProcessingService
 │   │   ├── styles/                   # Token màu, storefront, auth và workspace
-│   │   ├── utils/                    # Validate biểu mẫu, lưu/xóa phiên auth (authStorage), hiệu ứng cuộn trang (scrollReveal), mã sản phẩm/SKU và phân tích ảnh
+│   │   ├── utils/                    # Validate biểu mẫu, authStorage, chatHelpers, scrollReveal, mã sản phẩm/SKU và phân tích ảnh
 │   │   ├── App.jsx                   # React Router và route theo permission
 │   │   └── main.jsx                  # BrowserRouter, AuthProvider và stylesheet
 │   ├── tests/                        # Unit test quyền, RBAC/chi nhánh, hiệu ứng cuộn (scroll-reveal), danh mục cố định, redirect, validate, mã sản phẩm và studio ảnh
@@ -51,7 +52,8 @@ ntstore/
 │   │   ├── 20261214000100_fixed_category_taxonomy.sql # Cây danh mục cố định 4 -> 23 -> 105 loại sản phẩm
 │   │   ├── 20261214000200_disable_email_confirmation_requirements.sql # Tắt xác thực email cho đăng nhập trực tiếp / OAuth
 │   │   ├── 20261215000100_branches_rbac_approvals_reporting.sql # Chi nhánh HN/HCM, RBAC 3 cấp, đối soát kho cũ, POS/nhập hàng chờ duyệt, báo cáo hợp nhất
-│   │   └── 20261215000200_service_role_table_grants.sql # Grant đầy đủ bảng/sequence mới cho postgres và service_role
+│   │   ├── 20261215000200_service_role_table_grants.sql # Grant đầy đủ bảng/sequence mới cho postgres và service_role
+│   │   └── 20261216000100_realtime_support_chat_v2.sql # Chat realtime theo chi nhánh, projection che ID nội bộ cho khách, thu hồi & audit log
 │   └── config.toml
 ├── tests/                            # Dành cho integration/security/e2e
 ├── .env.example                      # Ghi chú về biến môi trường frontend

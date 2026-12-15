@@ -1,250 +1,367 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, Circle, LockKeyhole, Pin, PinOff, Search, Send } from 'lucide-react'
-import { useAuth } from '../auth/AuthProvider'
-import { PERMISSION } from '../auth/permissions'
+import { useMemo } from 'react'
+import { Building2, Circle, Hand, LockKeyhole, MessageSquarePlus, Pin, PinOff, Search, Send } from 'lucide-react'
 import { isSupabaseConfigured } from '../services/supabaseClient'
-import {
-  addInternalNote,
-  assignConversation,
-  createConversation,
-  listConversations,
-  listInternalNotes,
-  listMessages,
-  listStoreStaff,
-  markMessageRead,
-  pinConversation,
-  pinMessage,
-  sendMessage,
-  setConversationStatus,
-  subscribeMessages,
-} from '../services/chatService'
+import { useSupportChat } from '../hooks/useSupportChat'
+import { ChatThreadMessages } from '../components/ChatThreadMessages'
+import { RECALLED_MESSAGE_TEXT } from '../utils/chatHelpers'
 
-const formatTime = (value) => new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value))
-
-function mergeMessage(messages, incoming) {
-  const index = messages.findIndex((message) => message.id === incoming.id)
-  if (index === -1) return [...messages, incoming].sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
-  const next = [...messages]
-  next[index] = { ...next[index], ...incoming }
-  return next
+const formatTime = (value) => {
+  if (!value) return ''
+  try {
+    return new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value))
+  } catch {
+    return ''
+  }
 }
 
+const INTERNAL_FILTERS = [
+  { key: 'ALL', label: 'Tất cả' },
+  { key: 'UNREAD', label: 'Chưa đọc' },
+  { key: 'OPEN', label: 'Đang xử lý' },
+  { key: 'UNASSIGNED', label: 'Chờ nhận' },
+  { key: 'CLOSED', label: 'Đã đóng' },
+]
+
 export default function ChatPage({ customerView = false }) {
-  const auth = useAuth()
-  const [conversations, setConversations] = useState([])
-  const [selectedId, setSelectedId] = useState('')
-  const [messages, setMessages] = useState([])
-  const [notes, setNotes] = useState([])
-  const [staff, setStaff] = useState([])
-  const [draft, setDraft] = useState('')
-  const [noteDraft, setNoteDraft] = useState('')
-  const [search, setSearch] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [sending, setSending] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [realtimeStatus, setRealtimeStatus] = useState('CONNECTING')
+  const chat = useSupportChat({ customerView, activeThreadAutoRead: true })
+  const active = chat.activeConversation
+  const showNewCustomerForm = customerView && (chat.creatingNew || (!active && !chat.loading))
 
-  const canReply = customerView
-    ? auth.hasPermission(PERMISSION.chatSend)
-    : auth.hasPermission(PERMISSION.chatReply)
-  const canPin = !customerView && auth.hasPermission(PERMISSION.chatPin)
-  const canPinMessage = !customerView && auth.hasPermission(PERMISSION.chatMessagePin)
-  const canAssign = !customerView && auth.hasPermission(PERMISSION.chatAssign)
-  const canClose = !customerView && auth.hasPermission(PERMISSION.chatClose)
-  const canAddNote = !customerView && auth.hasPermission(PERMISSION.chatNoteCreate)
-  const activeConversation = conversations.find((conversation) => conversation.id === selectedId) || null
+  const assignableStaffForActive = useMemo(() => {
+    if (!active) return []
+    if (!chat.isOwner) return chat.staff
+    if (!active.branch_id) return chat.staff
+    return chat.staff.filter((person) => person.branch_id === active.branch_id)
+  }, [active, chat.isOwner, chat.staff])
 
-  const refreshConversations = useCallback(async () => {
-    if (!isSupabaseConfigured || auth.status !== 'authenticated') {
-      setLoading(false)
-      return
-    }
-    try {
-      const items = await listConversations()
-      setConversations(items)
-      if (!selectedId && items.length) setSelectedId(items[0].id)
-      if (selectedId && !items.some((item) => item.id === selectedId)) setSelectedId(items[0]?.id || '')
-      setError('')
-    } catch {
-      setError('Không thể tải hội thoại. Kiểm tra migration, quyền truy cập và kết nối Supabase.')
-    } finally {
-      setLoading(false)
-    }
-  }, [auth.status, selectedId])
-
-  useEffect(() => { void refreshConversations() }, [refreshConversations])
-
-  useEffect(() => {
-    if (!selectedId || !isSupabaseConfigured) {
-      setMessages([])
-      setNotes([])
-      return undefined
-    }
-    let active = true
-    const syncMessages = async () => {
-      try {
-        const items = await listMessages(selectedId)
-        if (!active) return
-        setMessages(items)
-        const latestIncoming = [...items].reverse().find((message) => message.sender_id !== auth.user?.id)
-        if (latestIncoming && auth.user?.id) void markMessageRead(latestIncoming.id, auth.user.id).catch(() => {})
-      } catch {
-        if (active) setError('Không thể tải tin nhắn của hội thoại này.')
-      }
-    }
-    void syncMessages()
-    const unsubscribe = subscribeMessages(selectedId, (message) => {
-      if (!active) return
-      setMessages((current) => mergeMessage(current, message))
-      if (message.sender_id !== auth.user?.id && auth.user?.id) void markMessageRead(message.id, auth.user.id).catch(() => {})
-      void refreshConversations()
-    }, (status) => {
-      if (!active) return
-      setRealtimeStatus(status)
-      if (status === 'SUBSCRIBED') void syncMessages()
-    })
-
-    if (canAddNote) {
-      void listInternalNotes(selectedId).then((items) => { if (active) setNotes(items) }).catch(() => {
-        if (active) setError('Không thể tải ghi chú nội bộ.')
-      })
-    } else setNotes([])
-
-    return () => {
-      active = false
-      unsubscribe()
-    }
-  }, [auth.user?.id, canAddNote, refreshConversations, selectedId])
-
-  useEffect(() => {
-    if (!canAssign || !auth.storeId) {
-      setStaff([])
-      return undefined
-    }
-    let active = true
-    void listStoreStaff(auth.storeId).then((items) => { if (active) setStaff(items) }).catch(() => {
-      if (active) setNotice('Không tải được danh sách nhân viên để phân công.')
-    })
-    return () => { active = false }
-  }, [auth.storeId, canAssign])
-
-  const visibleConversations = useMemo(() => conversations.filter((conversation) => {
-    if (!search.trim()) return true
-    const latest = conversation.latestMessage?.body || ''
-    const identity = customerView ? 'cửa hàng' : conversation.customer_id
-    return `${latest} ${identity} ${conversation.status}`.toLocaleLowerCase('vi').includes(search.trim().toLocaleLowerCase('vi'))
-  }), [conversations, customerView, search])
-
-  const submitMessage = async (event) => {
-    event.preventDefault()
-    const body = draft.trim()
-    if (!body || body.length > 5000) return
-    setSending(true)
-    setError('')
-    setNotice('')
-    try {
-      if (customerView && !activeConversation) {
-        const newId = await createConversation(body)
-        setDraft('')
-        setSelectedId(newId)
-        await refreshConversations()
-      } else if (activeConversation && canReply && (customerView ? activeConversation.status === 'OPEN' : true)) {
-        const message = await sendMessage(activeConversation.id, auth.user.id, body)
-        setMessages((current) => mergeMessage(current, message))
-        setDraft('')
-        void refreshConversations()
-      }
-    } catch {
-      setError('Không thể gửi tin nhắn. Kiểm tra quyền truy cập và kết nối rồi thử lại.')
-    } finally {
-      setSending(false)
-    }
-  }
-
-  const submitNote = async (event) => {
-    event.preventDefault()
-    if (!activeConversation || !noteDraft.trim()) return
-    setSending(true)
-    setError('')
-    try {
-      await addInternalNote(activeConversation.id, auth.user.id, noteDraft)
-      setNotes(await listInternalNotes(activeConversation.id))
-      setNoteDraft('')
-      setNotice('Đã lưu ghi chú nội bộ.')
-    } catch {
-      setError('Không thể lưu ghi chú nội bộ.')
-    } finally {
-      setSending(false)
-    }
-  }
-
-  const runConversationAction = async (action, successMessage) => {
-    if (!activeConversation) return
-    setError('')
-    try {
-      await action()
-      await refreshConversations()
-      setNotice(successMessage)
-    } catch {
-      setError('Thao tác không thành công. Máy chủ đã từ chối hoặc kết nối bị gián đoạn.')
-    }
-  }
+  const unreadBadgeTotal = chat.totalUnread
 
   return (
     <section className="workspace-page chat-page">
-      <span className="workspace-kicker">{customerView ? 'Hỗ trợ khách hàng' : 'Hộp thư cửa hàng'}</span>
-      <h1>{customerView ? 'Tin nhắn với cửa hàng' : 'Hội thoại khách hàng'}</h1>
-      <p className="workspace-lead">Tin nhắn được lưu trong database. Realtime kiểm tra quyền của từng người tham gia ở phía Supabase.</p>
-      {error && <p className="workspace-form__status is-error" role="alert">{error}</p>}
-      {notice && <p className="workspace-form__status is-success" role="status">{notice}</p>}
-      {!isSupabaseConfigured && <p className="workspace-notice">Cần cấu hình Supabase để sử dụng chat.</p>}
+      <div className="chat-page__head">
+        <div>
+          <span className="workspace-kicker">{customerView ? 'Hỗ trợ khách hàng' : 'Hộp thư cửa hàng'}</span>
+          <h1>
+            {customerView ? 'Tin nhắn với T-clothes' : 'Hội thoại hỗ trợ khách hàng'}
+            {unreadBadgeTotal > 0 && (
+              <span className="chat-unread-total" aria-label={`${unreadBadgeTotal} tin chưa đọc`}>
+                {unreadBadgeTotal} mới
+              </span>
+            )}
+          </h1>
+          <p className="workspace-lead">
+            {customerView
+              ? 'Gửi câu hỏi về size, sản phẩm hoặc đơn hàng. Mọi câu trả lời từ cửa hàng hiển thị dưới tên Hỗ trợ T-clothes theo thời gian thực.'
+              : 'Xử lý tin nhắn khách hàng theo phân công và chi nhánh phụ trách. Mọi quyền xem, trả lời và thu hồi đều được xác minh phía Supabase.'}
+          </p>
+        </div>
+        {customerView && !showNewCustomerForm && chat.canReply && (
+          <button type="button" className="button button--primary" onClick={chat.startNewConversation}>
+            <MessageSquarePlus size={16} aria-hidden="true" />
+            <span>Hội thoại mới</span>
+          </button>
+        )}
+      </div>
+
+      {chat.error && <p className="workspace-form__status is-error" role="alert">{chat.error}</p>}
+      {chat.notice && <p className="workspace-form__status is-success" role="status">{chat.notice}</p>}
+      {!isSupabaseConfigured && <p className="workspace-notice">Cần cấu hình Supabase để sử dụng chat realtime.</p>}
+      {chat.isBranchScopedUnassigned && (
+        <p className="workspace-notice" role="status">
+          Tài khoản chưa được phân công chi nhánh nên hộp thư nghiệp vụ đang tạm khóa cho tới khi Chủ cửa hàng gán chi nhánh.
+        </p>
+      )}
 
       <div className="chat-layout">
         <aside className="chat-conversations" aria-label="Danh sách hội thoại">
-          <label className="chat-search"><Search size={16} aria-hidden="true" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm hội thoại được phép xem" /></label>
-          {loading ? <p className="chat-empty">Đang tải hội thoại...</p> : visibleConversations.length ? visibleConversations.map((conversation) => (
-            <button type="button" key={conversation.id} className={`chat-conversation ${selectedId === conversation.id ? 'is-selected' : ''}`} onClick={() => setSelectedId(conversation.id)}>
-              <span className="chat-conversation__top"><strong>{customerView ? 'T-clothes' : `Khách ${conversation.customer_id.slice(0, 8)}`}</strong>{conversation.is_pinned && <Pin size={14} aria-label="Đã ghim" />}</span>
-              <span className="chat-conversation__preview">{conversation.latestMessage?.body || 'Chưa có tin nhắn'}</span>
-              <span className="chat-conversation__meta">{conversation.status === 'OPEN' ? 'Đang mở' : 'Đã xử lý'} · {formatTime(conversation.updated_at)}</span>
-            </button>
-          )) : <p className="chat-empty">{customerView ? 'Bạn chưa có hội thoại. Gửi lời nhắn để bắt đầu.' : 'Chưa có hội thoại trong phạm vi được phân công.'}</p>}
-          {!customerView && realtimeStatus !== 'SUBSCRIBED' && <p className="chat-connection" role="status"><Circle size={9} /> Đang kết nối realtime...</p>}
+          <label className="chat-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              value={chat.search}
+              onChange={(event) => chat.setSearch(event.target.value)}
+              placeholder={customerView ? 'Tìm hội thoại của bạn...' : 'Tìm khách hàng, email, chi nhánh...'}
+              aria-label="Tìm kiếm hội thoại"
+            />
+          </label>
+
+          {!customerView && (
+            <div className="chat-filter-pills" role="group" aria-label="Lọc trạng thái hội thoại">
+              {INTERNAL_FILTERS.map((filter) => (
+                <button
+                  key={filter.key}
+                  type="button"
+                  className={`chat-filter-pill ${chat.statusFilter === filter.key ? 'is-active' : ''}`}
+                  onClick={() => chat.setStatusFilter(filter.key)}
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {chat.loading ? (
+            <p className="chat-empty">Đang tải hội thoại...</p>
+          ) : chat.visibleConversations.length ? (
+            <div className="chat-conversation-list">
+              {chat.visibleConversations.map((conversation) => {
+                const isSelected = !chat.creatingNew && chat.selectedId === conversation.id
+                const unread = conversation.unread_count || 0
+                const latest = conversation.latest_message
+                const previewText = latest
+                  ? (latest.is_recalled ? RECALLED_MESSAGE_TEXT : latest.body)
+                  : 'Chưa có tin nhắn'
+
+                return (
+                  <button
+                    type="button"
+                    key={conversation.id}
+                    className={`chat-conversation ${isSelected ? 'is-selected' : ''} ${unread > 0 ? 'has-unread' : ''}`}
+                    onClick={() => chat.selectConversation(conversation.id)}
+                  >
+                    <span className="chat-conversation__top">
+                      <strong>
+                        {customerView
+                          ? 'Hỗ trợ T-clothes'
+                          : (conversation.customer_name || 'Khách hàng')}
+                      </strong>
+                      <span className="chat-conversation__badges">
+                        {unread > 0 && (
+                          <span className="chat-unread-pill" aria-label={`${unread} tin chưa đọc`}>
+                            {unread > 99 ? '99+' : unread}
+                          </span>
+                        )}
+                        {conversation.is_pinned && <Pin size={13} aria-label="Đã ghim" />}
+                      </span>
+                    </span>
+                    <span className="chat-conversation__preview">
+                      {latest?.sender_label ? `${latest.sender_label}: ` : ''}
+                      {previewText}
+                    </span>
+                    <span className="chat-conversation__meta">
+                      <span>{conversation.branch_name || 'Điều phối chung'}</span>
+                      <span>· {conversation.status === 'OPEN' ? 'Đang xử lý' : 'Đã đóng'}</span>
+                      <span>· {formatTime(conversation.last_message_at || conversation.updated_at)}</span>
+                    </span>
+                    {!customerView && (
+                      <span className="chat-conversation__assignee">
+                        {conversation.assigned_staff_name
+                          ? `Phụ trách: ${conversation.assigned_staff_name}`
+                          : 'Chưa có nhân viên nhận'}
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <p className="chat-empty">
+              {customerView
+                ? 'Bạn chưa có hội thoại nào. Gửi tin nhắn đầu tiên để được hỗ trợ.'
+                : 'Không có hội thoại phù hợp trong phạm vi được phân công.'}
+            </p>
+          )}
+
+          <p className={`chat-connection is-${chat.realtimeStatus.toLowerCase()}`} role="status">
+            <Circle size={9} aria-hidden="true" />
+            <span>
+              {chat.realtimeStatus === 'SUBSCRIBED'
+                ? 'Realtime đang hoạt động'
+                : chat.realtimeStatus === 'DISCONNECTED'
+                  ? 'Mất kết nối — tự động kết nối lại'
+                  : 'Đang kết nối realtime...'}
+            </span>
+          </p>
         </aside>
 
         <section className="chat-thread" aria-label="Nội dung hội thoại">
-          {activeConversation ? <>
-            <header className="chat-thread__header">
-              <div><strong>{customerView ? 'T-clothes · Hỗ trợ' : `Hội thoại ${activeConversation.id.slice(0, 8)}`}</strong><span>{activeConversation.status === 'OPEN' ? 'Đang mở' : 'Đã xử lý'} · {realtimeStatus === 'SUBSCRIBED' ? 'Đang trực tuyến' : 'Đang kết nối lại'}</span></div>
-              <div className="chat-thread__actions">
-                {canPin && <button type="button" className="chat-action" onClick={() => void runConversationAction(() => pinConversation(activeConversation.id, !activeConversation.is_pinned), activeConversation.is_pinned ? 'Đã bỏ ghim.' : 'Đã ghim hội thoại.')} aria-label={activeConversation.is_pinned ? 'Bỏ ghim hội thoại' : 'Ghim hội thoại'}>{activeConversation.is_pinned ? <PinOff size={17} /> : <Pin size={17} />}</button>}
-                {canClose && <button type="button" className="button button--outline chat-close-button" onClick={() => void runConversationAction(() => setConversationStatus(activeConversation.id, activeConversation.status === 'OPEN' ? 'CLOSED' : 'OPEN'), activeConversation.status === 'OPEN' ? 'Đã đánh dấu hội thoại hoàn tất.' : 'Đã mở lại hội thoại.')}>{activeConversation.status === 'OPEN' ? 'Đánh dấu hoàn tất' : 'Mở lại'}</button>}
+          {showNewCustomerForm ? (
+            <div className="chat-new-thread">
+              <div className="chat-new-thread__head">
+                <h2>Bắt đầu hội thoại với Hỗ trợ T-clothes</h2>
+                <p>Chọn chi nhánh bạn muốn hỏi (hoặc để cửa hàng tự điều phối) và nhập nội dung bên dưới.</p>
+                {chat.conversations.length > 0 && (
+                  <button
+                    type="button"
+                    className="button button--outline"
+                    onClick={() => chat.selectConversation(chat.conversations[0].id)}
+                  >
+                    Quay lại hội thoại gần nhất
+                  </button>
+                )}
               </div>
-            </header>
 
-            {canAssign && <div className="chat-assignment"><label htmlFor="chat-assignee">Nhân viên phụ trách</label><select id="chat-assignee" value={activeConversation.assigned_staff_id || ''} onChange={(event) => event.target.value && void runConversationAction(() => assignConversation(activeConversation.id, event.target.value), 'Đã cập nhật người phụ trách.')}><option value="">Chưa phân công</option>{staff.map((person) => <option key={person.staff_id} value={person.staff_id}>{person.full_name || person.email}</option>)}</select></div>}
+              <div className="chat-branch-picker">
+                <label htmlFor="chat-page-branch-select">Chi nhánh cần hỗ trợ</label>
+                <select
+                  id="chat-page-branch-select"
+                  value={chat.selectedBranchId}
+                  onChange={(event) => chat.setSelectedBranchId(event.target.value)}
+                >
+                  <option value="">Để cửa hàng điều phối tự động</option>
+                  {chat.branches.map((branch) => (
+                    <option key={branch.id} value={branch.id}>{branch.name}</option>
+                  ))}
+                </select>
+              </div>
 
-            <div className="chat-message-list" aria-live="polite" aria-relevant="additions text">
-              {messages.map((message) => {
-                const own = message.sender_id === auth.user?.id
-                return <article key={message.id} className={`chat-message ${own ? 'is-own' : ''}`}>
-                  {!own && <span className="chat-message__sender">{customerView ? 'T-clothes' : 'Khách hàng'}</span>}
-                  <div className="chat-message__bubble"><p>{message.body}</p><span>{formatTime(message.created_at)}{message.is_pinned ? ' · Đã ghim' : ''}</span></div>
-                  {canPinMessage && <button type="button" className="chat-pin-message" onClick={() => void runConversationAction(() => pinMessage(message.id, !message.is_pinned), message.is_pinned ? 'Đã bỏ ghim tin nhắn.' : 'Đã ghim tin nhắn.')} aria-label={message.is_pinned ? 'Bỏ ghim tin nhắn' : 'Ghim tin nhắn'}>{message.is_pinned ? <PinOff size={14} /> : <Pin size={14} />}</button>}
-                </article>
-              })}
-              {!messages.length && <p className="chat-empty">Chưa có tin nhắn.</p>}
+              <ChatThreadMessages
+                messages={[]}
+                customerView
+                role={chat.auth.role}
+                userId={chat.auth.user?.id}
+                canReply={chat.canReply}
+                draft={chat.draft}
+                onDraftChange={chat.setDraft}
+                onSubmit={chat.submitMessage}
+                onRetryMessage={chat.retryFailedMessage}
+                onDiscardMessage={chat.discardFailedMessage}
+                sending={chat.sending}
+                failedNewThread={chat.failedNewThread}
+                placeholder="Bạn cần T-clothes tư vấn về sản phẩm, size hay đơn hàng?"
+                composerId="chat-page-new-composer"
+              />
             </div>
+          ) : active ? (
+            <>
+              <header className="chat-thread__header">
+                <div className="chat-thread__title">
+                  <strong>
+                    {customerView
+                      ? 'Hỗ trợ T-clothes'
+                      : `${active.customer_name || 'Khách hàng'}${active.customer_email ? ` · ${active.customer_email}` : ''}`}
+                  </strong>
+                  <span className="chat-thread__sub">
+                    <Building2 size={13} aria-hidden="true" />
+                    <span>{active.branch_name || 'Điều phối chung'}</span>
+                    <span>· {active.status === 'OPEN' ? 'Đang xử lý' : 'Đã đóng'}</span>
+                    <span>· {chat.realtimeStatus === 'SUBSCRIBED' ? 'Trực tuyến' : 'Đang đồng bộ...'}</span>
+                  </span>
+                </div>
 
-            {canAddNote && <section className="chat-notes" aria-label="Ghi chú nội bộ"><h2><LockKeyhole size={15} aria-hidden="true" /> Ghi chú nội bộ</h2>{notes.map((note) => <p className="chat-note" key={note.id}>{note.body}<small>{formatTime(note.created_at)}</small></p>)}<form onSubmit={submitNote}><input aria-label="Ghi chú nội bộ" value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} maxLength={3000} placeholder="Chỉ Staff/Owner xem được ghi chú này" /><button className="button button--outline" disabled={sending || !noteDraft.trim()}>Lưu ghi chú</button></form></section>}
+                <div className="chat-thread__actions">
+                  {!customerView && !active.assigned_staff_id && active.status === 'OPEN' && (
+                    <button
+                      type="button"
+                      className="button button--primary chat-close-button"
+                      onClick={() => void chat.claimConversation()}
+                    >
+                      <Hand size={14} aria-hidden="true" />
+                      <span>Nhận hỗ trợ</span>
+                    </button>
+                  )}
+                  {chat.canPin && (
+                    <button
+                      type="button"
+                      className="chat-action"
+                      onClick={() => void chat.togglePinConversation()}
+                      aria-label={active.is_pinned ? 'Bỏ ghim hội thoại' : 'Ghim hội thoại'}
+                    >
+                      {active.is_pinned ? <PinOff size={17} /> : <Pin size={17} />}
+                    </button>
+                  )}
+                  {chat.canClose && (
+                    <button
+                      type="button"
+                      className="button button--outline chat-close-button"
+                      onClick={() => void chat.toggleStatusConversation()}
+                    >
+                      {active.status === 'OPEN' ? 'Đánh dấu đã đóng' : 'Mở lại'}
+                    </button>
+                  )}
+                </div>
+              </header>
 
-            <form className="chat-composer" onSubmit={submitMessage}>
-              <label className="sr-only" htmlFor="chat-message">Tin nhắn</label>
-              <textarea id="chat-message" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={5000} rows={2} placeholder={activeConversation.status === 'CLOSED' && customerView ? 'Hội thoại đã được xử lý' : 'Nhập tin nhắn...'} disabled={!canReply || (customerView && activeConversation.status !== 'OPEN')} />
-              <button className="button button--primary" type="submit" disabled={sending || !draft.trim() || !canReply || (customerView && activeConversation.status !== 'OPEN')}><Send size={16} aria-hidden="true" /> Gửi</button>
-            </form>
-          </> : <div className="chat-empty chat-thread__empty"><Check size={24} aria-hidden="true" /><p>{customerView ? 'Gửi tin nhắn đầu tiên để được cửa hàng hỗ trợ.' : 'Chọn hội thoại trong danh sách để xem và trả lời.'}</p>{customerView && <form className="chat-composer" onSubmit={submitMessage}><label className="sr-only" htmlFor="chat-message">Tin nhắn đầu tiên</label><textarea id="chat-message" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={5000} rows={3} placeholder="Bạn cần hỗ trợ về sản phẩm nào?" disabled={!canReply} /><button className="button button--primary" type="submit" disabled={sending || !draft.trim() || !canReply}><Send size={16} aria-hidden="true" /> Gửi</button></form>}</div>}
+              {chat.canAssign && (
+                <div className="chat-assignment">
+                  {chat.isOwner && (
+                    <div className="chat-assignment__group">
+                      <label htmlFor="chat-branch-assign">Chi nhánh xử lý</label>
+                      <select
+                        id="chat-branch-assign"
+                        value={active.branch_id || ''}
+                        onChange={(event) => void chat.assignConversation(event.target.value || null, null)}
+                      >
+                        <option value="">Chưa gán chi nhánh</option>
+                        {chat.branches.map((branch) => (
+                          <option key={branch.id} value={branch.id}>{branch.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="chat-assignment__group">
+                    <label htmlFor="chat-assignee">Người phụ trách</label>
+                    <select
+                      id="chat-assignee"
+                      value={active.assigned_staff_id || ''}
+                      onChange={(event) =>
+                        void chat.assignConversation(active.branch_id || null, event.target.value || null)
+                      }
+                    >
+                      <option value="">Chưa phân công</option>
+                      {assignableStaffForActive.map((person) => (
+                        <option key={person.staff_id} value={person.staff_id}>
+                          {person.full_name || person.email} ({person.branch_name})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <ChatThreadMessages
+                messages={chat.messages}
+                customerView={customerView}
+                role={chat.auth.role}
+                userId={chat.auth.user?.id}
+                conversationStatus={active.status}
+                canPinMessage={chat.canPinMessage}
+                canReply={chat.canReply}
+                draft={chat.draft}
+                onDraftChange={chat.setDraft}
+                onSubmit={chat.submitMessage}
+                onRetryMessage={chat.retryFailedMessage}
+                onDiscardMessage={chat.discardFailedMessage}
+                onRecallMessage={chat.recallChatMessage}
+                onTogglePinMessage={chat.togglePinMessage}
+                recallingId={chat.recallingId}
+                sending={chat.sending}
+                loading={chat.messagesLoading}
+                composerId="chat-page-composer"
+              />
+
+              {chat.canAddNote && (
+                <section className="chat-notes" aria-label="Ghi chú nội bộ">
+                  <h2><LockKeyhole size={14} aria-hidden="true" /> Ghi chú nội bộ (khách hàng không nhìn thấy)</h2>
+                  {chat.notes.map((note) => (
+                    <p className="chat-note" key={note.id}>
+                      <span>
+                        <strong>{note.author_name || 'Nội bộ'}</strong>
+                        {note.author_role_label ? ` (${note.author_role_label})` : ''}: {note.body}
+                      </span>
+                      <small>{formatTime(note.created_at)}</small>
+                    </p>
+                  ))}
+                  <form onSubmit={chat.submitNote}>
+                    <input
+                      aria-label="Thêm ghi chú nội bộ"
+                      value={chat.noteDraft}
+                      onChange={(event) => chat.setNoteDraft(event.target.value)}
+                      maxLength={3000}
+                      placeholder="Chỉ nhân sự được phân công và quản trị viên xem được..."
+                    />
+                    <button type="submit" className="button button--outline" disabled={chat.sending || !chat.noteDraft.trim()}>
+                      <Send size={14} aria-hidden="true" /> Lưu ghi chú
+                    </button>
+                  </form>
+                </section>
+              )}
+            </>
+          ) : (
+            <div className="chat-empty chat-thread__empty">
+              <p>Chọn một hội thoại trong danh sách để xem nội dung và phản hồi.</p>
+            </div>
+          )}
         </section>
       </div>
     </section>

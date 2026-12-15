@@ -58,7 +58,8 @@ erDiagram
 | Đơn hàng online | `orders`, `order_items`, `order_status_history` | Đơn cũ giữ `branch_id = NULL` (chỉ `OWNER` xem). `checkout_cart` chọn/nhận chi nhánh xử lý và trừ đúng tồn kho chi nhánh khi đặt đơn COD. `record_cod_order_payment` chỉ cho `OWNER` / `BRANCH_MANAGER` cùng chi nhánh xác nhận thu tiền COD sau giao hàng. |
 | Giao dịch tại quầy (POS) | `pos_transactions`, `pos_transaction_items`, `pos_transaction_history` | Tách biệt hoàn toàn khỏi `orders`. Trạng thái `DRAFT → PENDING_APPROVAL → APPROVED → COMPLETED` (hoặc `REJECTED`/`CANCELLED`). Kho chỉ trừ và `payment_recorded = true` khi duyệt nguyên tử với khóa `FOR UPDATE`; cấm tự duyệt và duyệt lặp. |
 | Nhập hàng & Phê duyệt | `stock_requests`, `stock_request_items`, `stock_request_history` | `SALES_STAFF` tạo nháp/gửi duyệt (`STAFF_RESTOCK_REQUEST`). `BRANCH_MANAGER` được duyệt (cùng chi nhánh, không tự duyệt) hoặc gọi `direct_restock_branch_inventory` (`MANAGER_DIRECT_RESTOCK`) có audit log. |
-| Chat & Operations | `conversations`, `messages`, `store_settings`, `banners`, `promotions` | Quản trị banner/khuyến mãi/cài đặt thuộc `OWNER`; chat hỗ trợ phân công theo chi nhánh/cửa hàng. |
+| Chat & Realtime | `conversations`, `messages`, `message_reads`, `conversation_assignments`, `internal_notes`, `chat_message_recalls`, `chat_customer_threads`, `chat_customer_events` | Hội thoại hỗ trợ gắn `branch_id`; `CUSTOMER` chỉ nhận projection ẩn ID/tên/vai trò/ghi chú nội bộ (“Hỗ trợ T-clothes”) qua RPC & Supabase Realtime `chat_customer_*`. `BRANCH_MANAGER` và `SALES_STAFF` bị giới hạn theo chi nhánh/phân công; `OWNER` xem toàn bộ. Thu hồi qua `recall_chat_message_v2` thay nội dung hiển thị thành `"Tin nhắn đã thu hồi"` và lưu bản gốc vào `chat_message_recalls` + `audit_logs` không xóa cứng. |
+| Store Operations | `store_settings`, `banners`, `promotions` | Quản trị banner/khuyến mãi/cài đặt thuộc `OWNER`. |
 
 ### Ma trận role/permission cập nhật
 
@@ -106,6 +107,9 @@ erDiagram
   - Giao dịch tại quầy (POS): `list_pos_transactions`, `create_pos_transaction_draft`, `submit_pos_transaction`, `approve_pos_transaction`, `reject_pos_transaction`, `cancel_pos_transaction`
   - Đề xuất nhập hàng: `list_stock_requests`, `create_stock_request_draft`, `submit_stock_request`, `approve_stock_request`, `reject_stock_request`, `cancel_stock_request`
   - Báo cáo doanh thu hợp nhất: `get_store_revenue_report(_store_id, _from, _to, _branch_id)`
+- RPC Chat & Realtime (`20261216000100_realtime_support_chat_v2.sql`):
+  - `create_customer_conversation_v2`, `send_chat_message_v2` (chống trùng theo `client_message_id`), `recall_chat_message_v2`, `claim_conversation_v2`, `assign_conversation_v2`, `mark_chat_conversation_read_v2`, `list_chat_conversations_v2`, `list_chat_messages_v2`, `list_chat_internal_notes_v2`, `list_chat_assignable_staff`.
+  - Vị trí giao diện: nút chat gọn ở góc dưới phải storefront (`SupportChatWidget`, tự ẩn khi mở modal mua hàng/giỏ/menu để không che nút thao tác trên mobile), lịch sử đầy đủ tại `/account/messages` và hộp thư điều phối tại `/management/messages`.
 
 ## Kiểm thử & Xác minh
 
