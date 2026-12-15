@@ -39,7 +39,8 @@ import ChatPage from './pages/ChatPage'
 import FooterInfoPage from './pages/FooterInfoPage'
 import WorkspacePage from './pages/WorkspacePages'
 import { FOOTER_GROUPS, getAllFooterPages, getFooterPageByPath } from './data/footerPages'
-import { isSupabaseConfigured } from './services/supabaseClient'
+import { currentTabId, isSupabaseConfigured } from './services/supabaseClient'
+import { clearOAuthNextPath, readOAuthNextPath } from './utils/authStorage'
 import { emptyProductsByCategory, loadFavoriteIds, loadPublicStoreInfo, loadStorefrontCatalog, setFavorite as saveFavorite } from './services/storefrontService'
 import { addCartItem, changeCartItem, loadCart, mergeGuestCartIntoCustomer } from './services/cartService'
 
@@ -1269,9 +1270,9 @@ function AuthCallbackRoute() {
   const auth = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
-  const [requestedPath] = useState(() => new URLSearchParams(location.search).get('next') || window.sessionStorage.getItem('tclothes:oauth-next'))
+  const [requestedPath] = useState(() => new URLSearchParams(location.search).get('next') || readOAuthNextPath(currentTabId))
   useEffect(() => {
-    if (auth.status !== 'loading') window.sessionStorage.removeItem('tclothes:oauth-next')
+    if (auth.status !== 'loading') clearOAuthNextPath(currentTabId)
   }, [auth.status])
   if (auth.status === 'loading') return <AuthLoadingState />
   if (auth.status === 'authenticated') return <Navigate to={postAuthPath(auth.permissions, requestedPath)} replace />
@@ -1378,6 +1379,7 @@ function ShopLayout() {
     if (!userId) {
       setAddStatus(null)
       setFavoriteError('')
+      setCart({ cartId: null, items: [] })
     }
     const cartRequest = userId
       ? mergeGuestCartIntoCustomer(storefrontStoreId, userId)

@@ -1,4 +1,9 @@
-import { isSupabaseConfigured, setRememberSession, supabase } from './supabaseClient'
+import { currentTabId, isSupabaseConfigured, supabase } from './supabaseClient'
+import {
+  clearOAuthPendingForTab,
+  markOAuthPendingForTab,
+  setOAuthNextPath,
+} from '../utils/authStorage'
 import { normalizePhone, normalizeUsername } from '../utils/authValidation'
 
 function requireSupabase() {
@@ -24,8 +29,7 @@ const authCallbackUrl = () => `${window.location.origin}/auth/callback`
 export const authService = {
   isConfigured: isSupabaseConfigured,
 
-  async signIn({ email, identifier, password, rememberMe = true }) {
-    setRememberSession(rememberMe)
+  async signIn({ email, identifier, password }) {
     const client = requireSupabase()
     const rawIdentifier = String(identifier ?? email ?? '').trim().toLowerCase()
     if (rawIdentifier.includes('@')) {
@@ -67,18 +71,23 @@ export const authService = {
   },
 
   async signInWithGoogle(nextPath = '/') {
-    setRememberSession(true)
     const client = requireSupabase()
     const safeNextPath = typeof nextPath === 'string' && nextPath.startsWith('/') && !nextPath.startsWith('//') && !nextPath.includes('\\')
       ? nextPath
       : '/'
-    window.sessionStorage.setItem('tclothes:oauth-next', safeNextPath)
-    const { data, error } = await client.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: authCallbackUrl() },
-    })
-    if (error) throw error
-    return data
+    setOAuthNextPath(safeNextPath, currentTabId)
+    markOAuthPendingForTab(currentTabId)
+    try {
+      const { data, error } = await client.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: authCallbackUrl() },
+      })
+      if (error) throw error
+      return data
+    } catch (error) {
+      clearOAuthPendingForTab()
+      throw error
+    }
   },
 
   async requestPasswordReset(email) {
@@ -98,7 +107,7 @@ export const authService = {
 
   async signOut() {
     const client = requireSupabase()
-    const { error } = await client.auth.signOut()
+    const { error } = await client.auth.signOut({ scope: 'local' })
     if (error) throw error
   },
 

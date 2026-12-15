@@ -108,7 +108,7 @@ Hiện đã chạy được trong repository:
 
 Các luồng dưới đây cần được kiểm thử trên môi trường triển khai.
 
-- Đăng ký → xác minh email → xác nhận đúng một role Customer; đăng nhập, reload, nhớ phiên và đăng xuất.
+- Đăng ký → xác minh đúng một role Customer; đăng nhập độc lập theo từng thẻ trình duyệt, reload và đăng xuất cục bộ không ảnh hưởng thẻ khác.
 - Kiểm thử Google OAuth, quên/đặt lại mật khẩu và phiên hết hạn.
 - Customer/Guest bị chặn route quản trị; Staff bị từ chối `staff.create`, sửa giá và truy cập chat không được phân công.
 - Owner truy cập tính năng được cấp nhưng không thể đọc store khác; kiểm tra Data API trực tiếp để xác nhận RLS.

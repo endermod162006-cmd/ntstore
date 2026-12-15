@@ -251,7 +251,6 @@ export default function AuthPage({
   const [loginValues, setLoginValues] = useState({
     identifier: '',
     password: '',
-    rememberMe: true,
   })
   const [loginErrors, setLoginErrors] = useState({})
 
@@ -389,8 +388,9 @@ export default function AuthPage({
     setPendingAction('login')
     setStatus({ type: 'info', message: 'Đang xác minh tài khoản và quyền truy cập...' })
     try {
-      await auth.signIn({ identifier: loginValues.identifier, password: loginValues.password, rememberMe: loginValues.rememberMe })
+      await auth.signIn({ identifier: loginValues.identifier, password: loginValues.password })
       const access = await auth.refreshAccessContext()
+      if (!access) return
       setStatus({ type: 'success', message: 'Đăng nhập thành công. Đang chuyển hướng...' })
       onAuthSuccess?.(access)
     } catch (error) {
@@ -653,8 +653,8 @@ export default function AuthPage({
                   type="button"
                   className="auth-inline-back"
                   onClick={() => {
+                    setSubView('auth')
                     if (onBackToLogin) onBackToLogin()
-                    else setSubView('auth')
                     setStatus(null)
                     setForgotError('')
                   }}
@@ -763,21 +763,7 @@ export default function AuthPage({
                     disabled={!auth.isConfigured || isSubmitting}
                   />
 
-                  <div className="auth-options-row">
-                    <label className="auth-checkbox" htmlFor="login-remember">
-                      <input
-                        id="login-remember"
-                        type="checkbox"
-                        checked={loginValues.rememberMe}
-                        disabled={!auth.isConfigured || isSubmitting}
-                        onChange={(event) => updateLoginField('rememberMe', event.target.checked)}
-                      />
-                      <span className="auth-checkbox__box" aria-hidden="true">
-                        <Check size={12} strokeWidth={3} />
-                      </span>
-                      <span>Ghi nhớ đăng nhập</span>
-                    </label>
-
+                  <div className="auth-options-row auth-options-row--end">
                     <button
                       type="button"
                       className="auth-text-btn"

@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -11,11 +13,19 @@ import {
   safeInternalPath,
 } from '../src/auth/permissions.js'
 import {
+  buildTabStorageKey,
   clearClientAuthStorage,
+  clearOAuthNextPath,
   createAuthStorage,
+  markOAuthPendingForTab,
   OAUTH_NEXT_KEY,
-  REMEMBER_SESSION_KEY,
-  setRememberSessionPreference,
+  OAUTH_PENDING_TAB_KEY,
+  readOAuthNextPath,
+  resolveTabId,
+  setOAuthNextPath,
+  shouldCommitAccessContext,
+  TAB_ID_SESSION_KEY,
+  TAB_NAME_PREFIX,
 } from '../src/utils/authStorage.js'
 import { validateForgotPassword, validateLoginForm, validateRegisterForm, validateStaffForm } from '../src/utils/authValidation.js'
 
@@ -212,32 +222,156 @@ function createMemoryStorage() {
   }
 }
 
-test('authStorage respects rememberMe preference and clearClientAuthStorage purges tokens on sign-out', () => {
-  const localStore = createMemoryStorage()
-  const sessionStore = createMemoryStorage()
-  const storage = createAuthStorage(localStore, sessionStore)
+test('resolveTabId preserves tab identity on reload and Google OAuth COOP hop, while isolating duplicated tabs', () => {
+  let seq = 0
+  const nextId = () => `tab-${++seq}`
 
-  // Remember Me = false stores Supabase tokens strictly in sessionStorage and removes from localStorage
-  localStore.setItem('sb-testref-auth-token', '{"access_token":"old"}')
-  setRememberSessionPreference(false, sessionStore)
-  storage.setItem('sb-testref-auth-token', '{"access_token":"session-only"}')
-  assert.equal(localStore.getItem('sb-testref-auth-token'), null)
-  assert.equal(sessionStore.getItem('sb-testref-auth-token'), '{"access_token":"session-only"}')
+  // 1. Fresh Tab 1
+  const win1 = { name: '' }
+  const session1 = createMemoryStorage()
+  const id1 = resolveTabId({ win: win1, sessionStore: session1, createId: nextId })
+  assert.equal(id1, 'tab-1')
+  assert.equal(win1.name, `${TAB_NAME_PREFIX}tab-1`)
+  assert.equal(session1.getItem(TAB_ID_SESSION_KEY), 'tab-1')
 
-  // Remember Me = true moves tokens into localStorage
-  setRememberSessionPreference(true, sessionStore)
-  storage.setItem('sb-testref-auth-token', '{"access_token":"remembered"}')
-  assert.equal(localStore.getItem('sb-testref-auth-token'), '{"access_token":"remembered"}')
-  assert.equal(sessionStore.getItem('sb-testref-auth-token'), null)
+  // 2. Reload on Tab 1 preserves the exact tab ID
+  const id1AfterReload = resolveTabId({ win: win1, sessionStore: session1, createId: nextId })
+  assert.equal(id1AfterReload, 'tab-1')
 
-  // Sign-out cleanup wipes auth tokens & OAuth return path without touching guest cart
-  sessionStore.setItem(OAUTH_NEXT_KEY, '/management/orders')
-  localStore.setItem('tclothes:cart:store-1', '{"items":[1]}')
-  clearClientAuthStorage({ localStore, sessionStore })
+  // 3. Google OAuth redirect round-trip preserves Tab 1 even if COOP resets window.name to ''
+  setOAuthNextPath('/account/checkout', id1, session1)
+  markOAuthPendingForTab(id1, session1, win1)
+  win1.name = '' // Simulate Cross-Origin-Opener-Policy clearing window.name on accounts.google.com
+  const id1AfterOAuth = resolveTabId({ win: win1, sessionStore: session1, createId: nextId })
+  assert.equal(id1AfterOAuth, 'tab-1')
+  assert.equal(win1.name, `${TAB_NAME_PREFIX}tab-1`)
+  assert.equal(session1.getItem(OAUTH_PENDING_TAB_KEY), null)
+  assert.equal(readOAuthNextPath(id1AfterOAuth, session1), '/account/checkout')
+  clearOAuthNextPath(id1AfterOAuth, session1)
+  assert.equal(readOAuthNextPath(id1AfterOAuth, session1), null)
 
-  assert.equal(localStore.getItem('sb-testref-auth-token'), null)
-  assert.equal(sessionStore.getItem('sb-testref-auth-token'), null)
-  assert.equal(sessionStore.getItem(OAUTH_NEXT_KEY), null)
-  assert.equal(sessionStore.getItem(REMEMBER_SESSION_KEY), null)
-  assert.equal(localStore.getItem('tclothes:cart:store-1'), '{"items":[1]}')
+  // 4. Duplicated Tab (browser copies sessionStorage of Tab 1, clears window.name) gets new ID & wipes cloned tokens
+  const key1 = buildTabStorageKey('https://wicyixityqxmazftfoaf.supabase.co', id1)
+  session1.setItem(key1, '{"access_token":"owner-jwt"}')
+  session1.setItem(`${key1}-code-verifier`, 'pkce-1')
+  const dupSession = createMemoryStorage()
+  for (let i = 0; i < session1.length; i += 1) {
+    const k = session1.key(i)
+    dupSession.setItem(k, session1.getItem(k))
+  }
+  const dupWin = { name: '' }
+  const id2 = resolveTabId({ win: dupWin, sessionStore: dupSession, createId: nextId })
+  assert.equal(id2, 'tab-2')
+  assert.notEqual(id2, id1)
+  assert.equal(dupWin.name, `${TAB_NAME_PREFIX}tab-2`)
+  assert.equal(dupSession.getItem(key1), null)
+  assert.equal(dupSession.getItem(`${key1}-code-verifier`), null)
+  // Original Tab 1's sessionStorage remains completely intact
+  assert.equal(session1.getItem(key1), '{"access_token":"owner-jwt"}')
+})
+
+test('tab-scoped authStorage uses only sessionStorage, ignores localStorage, and cleans up only current tab on signOut', () => {
+  const sessionA = createMemoryStorage()
+  const sessionB = createMemoryStorage()
+  const localShared = createMemoryStorage()
+
+  // Simulate leftover legacy auth token sitting in localStorage + guest cart in localStorage
+  localShared.setItem('sb-wicyixityqxmazftfoaf-auth-token', '{"access_token":"legacy-local"}')
+  localShared.setItem('tclothes:cart:store-1', '{"items":[1]}')
+
+  const keyA = buildTabStorageKey('https://wicyixityqxmazftfoaf.supabase.co', 'tab-a')
+  const keyB = buildTabStorageKey('https://wicyixityqxmazftfoaf.supabase.co', 'tab-b')
+  assert.notEqual(keyA, keyB)
+  assert.equal(keyA, 'sb-wicyixityqxmazftfoaf-auth-token-tab-a')
+
+  const storageA = createAuthStorage(sessionA)
+  const storageB = createAuthStorage(sessionB)
+
+  // Tab A never reads stale localStorage tokens
+  assert.equal(storageA.getItem('sb-wicyixityqxmazftfoaf-auth-token'), null)
+  assert.equal(storageA.getItem(keyA), null)
+
+  // Tab A & Tab B store independent tokens simultaneously
+  storageA.setItem(keyA, '{"access_token":"customer-token"}')
+  storageB.setItem(keyB, '{"access_token":"owner-token"}')
+  assert.equal(storageA.getItem(keyA), '{"access_token":"customer-token"}')
+  assert.equal(storageB.getItem(keyB), '{"access_token":"owner-token"}')
+
+  // Signing out Tab A clears only Tab A auth & OAuth entries; Tab B and localStorage remain untouched
+  setOAuthNextPath('/account/orders', 'tab-a', sessionA)
+  sessionA.setItem(`${keyA}-code-verifier`, 'pkce-a')
+  sessionA.setItem(OAUTH_NEXT_KEY, '/account')
+  clearClientAuthStorage({ sessionStore: sessionA, storageKey: keyA, tabId: 'tab-a' })
+
+  assert.equal(sessionA.getItem(keyA), null)
+  assert.equal(sessionA.getItem(`${keyA}-code-verifier`), null)
+  assert.equal(readOAuthNextPath('tab-a', sessionA), null)
+  assert.equal(sessionB.getItem(keyB), '{"access_token":"owner-token"}')
+  assert.equal(localShared.getItem('tclothes:cart:store-1'), '{"items":[1]}')
+  assert.equal(localShared.getItem('sb-wicyixityqxmazftfoaf-auth-token'), '{"access_token":"legacy-local"}')
+})
+
+test('shouldCommitAccessContext blocks stale or cross-user RPC responses after signOut or user switch', () => {
+  assert.equal(
+    shouldCommitAccessContext({
+      requestSeq: 2,
+      latestRequestSeq: 2,
+      isSigningOut: false,
+      expectedUserId: 'user-owner',
+      activeUserId: 'user-owner',
+      resolvedUserId: 'user-owner',
+    }),
+    true,
+  )
+
+  // Stale response arriving after newer request started
+  assert.equal(
+    shouldCommitAccessContext({
+      requestSeq: 1,
+      latestRequestSeq: 2,
+      expectedUserId: 'user-customer',
+      activeUserId: 'user-owner',
+      resolvedUserId: 'user-customer',
+    }),
+    false,
+  )
+
+  // Response arriving during or after sign-out
+  assert.equal(
+    shouldCommitAccessContext({
+      requestSeq: 2,
+      latestRequestSeq: 2,
+      isSigningOut: true,
+      expectedUserId: 'user-owner',
+      activeUserId: 'user-owner',
+      resolvedUserId: 'user-owner',
+    }),
+    false,
+  )
+
+  // Session user mismatch guard
+  assert.equal(
+    shouldCommitAccessContext({
+      requestSeq: 2,
+      latestRequestSeq: 2,
+      expectedUserId: 'user-manager',
+      activeUserId: 'user-owner',
+      resolvedUserId: 'user-manager',
+    }),
+    false,
+  )
+})
+
+test('supabaseClient, authService, and AuthPage enforce isolated storageKey, local signOut, and remove Remember Me', () => {
+  const clientSrc = fs.readFileSync(path.resolve('src/services/supabaseClient.js'), 'utf8')
+  const serviceSrc = fs.readFileSync(path.resolve('src/services/authService.js'), 'utf8')
+  const authPageSrc = fs.readFileSync(path.resolve('src/components/AuthPage.jsx'), 'utf8')
+  const authStorageSrc = fs.readFileSync(path.resolve('src/utils/authStorage.js'), 'utf8')
+
+  const authStorageCode = authStorageSrc.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
+  assert.match(clientSrc, /storageKey:\s*authStorageKey/)
+  assert.match(serviceSrc, /signOut\(\{\s*scope:\s*'local'\s*\}\)/)
+  assert.doesNotMatch(authStorageCode, /localStorage/)
+  assert.doesNotMatch(authPageSrc, /Ghi nhớ đăng nhập/)
+  assert.doesNotMatch(authPageSrc, /rememberMe/)
 })
