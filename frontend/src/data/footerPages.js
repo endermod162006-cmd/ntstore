@@ -497,7 +497,7 @@ export const FOOTER_PAGES = Object.freeze({
           'Thông tin tài khoản (profiles & auth.users): địa chỉ email, họ tên, tên đăng nhập (tùy chọn), số điện thoại (nếu cung cấp), mật khẩu (được mã hóa/xử lý trực tiếp bởi Supabase Auth, website không lưu mật khẩu thô ở bảng profile).',
           'Thông tin giao nhận & mua sắm: sổ địa chỉ (tên người nhận, số điện thoại, địa chỉ chi tiết tại customer_addresses), giỏ hàng (carts trên database hoặc giỏ Guest trên localStorage trình duyệt), đơn hàng (orders, order_items), danh sách yêu thích (favorites) và đánh giá sản phẩm (reviews).',
           'Dữ liệu chat hỗ trợ (conversations, messages): nội dung tin nhắn khách hàng gửi tới Hỗ trợ T-clothes. Danh tính, vai trò nhân viên và ghi chú nội bộ không bị lộ ra giao diện khách hàng. Tin nhắn thu hồi được đánh dấu “Tin nhắn đã thu hồi” ở hiển thị chung và lưu dấu vết kiểm tra nội bộ tại chat_message_recalls / audit_logs.',
-          'Tùy chọn phiên trình duyệt: khi bật “Ghi nhớ đăng nhập”, token phiên Supabase Auth lưu tại localStorage; khi tắt tùy chọn này, phiên chỉ lưu trong sessionStorage của thẻ trình duyệt và bị xóa toàn bộ khi bấm Đăng xuất.',
+          'Phiên trình duyệt cô lập theo từng thẻ (tab): token phiên Supabase Auth được lưu riêng trong sessionStorage của từng thẻ trình duyệt với storageKey độc lập theo tab (không lưu token đăng nhập vào localStorage dùng chung). Khi đóng thẻ hoặc bấm Đăng xuất (scope cục bộ của thẻ), chỉ token và ngữ cảnh quyền của thẻ hiện tại bị xóa.',
         ],
       },
       {

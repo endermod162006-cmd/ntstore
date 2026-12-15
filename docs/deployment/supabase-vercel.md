@@ -99,7 +99,7 @@ supabase secrets set --env-file supabase/.env.local
 ## 8. Kiểm tra sau khi cấu hình
 
 - Đăng ký email mới; xác nhận link email; kiểm tra user có đúng một role `CUSTOMER`.
-- Đăng nhập, reload, logout; thử session thường và “Ghi nhớ đăng nhập”.
+- Đăng nhập, reload, logout cục bộ (`scope: 'local'`); mở nhiều tab độc lập với các vai trò khác nhau và kiểm tra nhân bản tab / OAuth quay lại đúng tab.
 - Thử Google OAuth, quên mật khẩu và đặt lại mật khẩu từ email thật.
 - Customer không mở được `/management` dù nhập URL trực tiếp.
 - Owner bootstrap lần hai bị từ chối; Staff không thể truy cập Staff management hoặc mời thêm Staff.

@@ -1,8 +1,9 @@
 import { createClient } from '@supabase/supabase-js'
 import {
+  buildTabStorageKey,
   clearClientAuthStorage,
   createAuthStorage,
-  setRememberSessionPreference,
+  getCurrentTabId,
 } from '../utils/authStorage'
 
 const env = import.meta.env || {}
@@ -11,14 +12,19 @@ const supabaseKey = (env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey)
 
+export const currentTabId = getCurrentTabId()
+export const authStorageKey = isSupabaseConfigured
+  ? buildTabStorageKey(supabaseUrl, currentTabId)
+  : null
+
 const authStorage = createAuthStorage()
 
-export function setRememberSession(remember) {
-  setRememberSessionPreference(remember)
+export function getTabStorageKey() {
+  return authStorageKey
 }
 
 export function clearAuthStorage() {
-  clearClientAuthStorage()
+  clearClientAuthStorage({ storageKey: authStorageKey, tabId: currentTabId })
 }
 
 export const supabase = isSupabaseConfigured
@@ -27,6 +33,7 @@ export const supabase = isSupabaseConfigured
         autoRefreshToken: true,
         detectSessionInUrl: true,
         persistSession: true,
+        storageKey: authStorageKey,
         storage: authStorage,
       },
     })

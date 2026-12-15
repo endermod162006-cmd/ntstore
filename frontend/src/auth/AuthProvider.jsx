@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { authService } from '../services/authService'
 import { inviteStaffMember } from '../services/managementService'
 import { clearAuthStorage, isSupabaseConfigured, supabase } from '../services/supabaseClient'
+import { shouldCommitAccessContext } from '../utils/authStorage'
 import { hasAllPermissions, hasAnyPermission, hasPermission, hasRole } from './permissions'
 
 const AuthContext = createContext(null)
@@ -23,26 +24,64 @@ export function AuthProvider({ children }) {
   const signingOutRef = useRef(false)
   const signingOutPromiseRef = useRef(null)
 
-  const resetAuthState = useCallback(() => {
-    sessionRef.current = null
+  const clearResolvedAccess = useCallback((nextAccessState = 'idle') => {
     accessContextRef.current = null
     inFlightContextRef.current = null
-    setSession(null)
     setAccessContext(null)
-    setAccessState('idle')
-    setSessionState(isSupabaseConfigured ? 'anonymous' : 'unconfigured')
+    setAccessState(nextAccessState)
     setAuthError('')
   }, [])
 
+  const resetAuthState = useCallback(() => {
+    sessionRef.current = null
+    setSession(null)
+    clearResolvedAccess('idle')
+    setSessionState(isSupabaseConfigured ? 'anonymous' : 'unconfigured')
+  }, [clearResolvedAccess])
+
+  const applySessionUpdate = useCallback((nextSession) => {
+    const previousUserId = sessionRef.current?.user?.id || null
+    const nextUserId = nextSession?.user?.id || null
+    sessionRef.current = nextSession
+    setSession(nextSession)
+
+    if (!nextSession) {
+      requestId.current += 1
+      resetAuthState()
+      return { hasSession: false, userChanged: Boolean(previousUserId) }
+    }
+
+    const userChanged = Boolean(
+      previousUserId !== nextUserId ||
+      (accessContextRef.current?.user_id && accessContextRef.current.user_id !== nextUserId),
+    )
+
+    if (userChanged) {
+      requestId.current += 1
+      clearResolvedAccess('loading')
+    }
+    setSessionState('authenticated')
+    return { hasSession: true, userChanged }
+  }, [clearResolvedAccess, resetAuthState])
+
   const refreshAccessContext = useCallback(async ({ silent = false, force = false } = {}) => {
     if (!isSupabaseConfigured || !supabase) return null
-    const userId = sessionRef.current?.user?.id || null
-    if (!force && inFlightContextRef.current && inFlightContextRef.current.userId === userId) {
+    const expectedUserId = sessionRef.current?.user?.id || null
+    if (!expectedUserId) {
+      requestId.current += 1
+      resetAuthState()
+      return null
+    }
+    if (!force && inFlightContextRef.current && inFlightContextRef.current.userId === expectedUserId) {
       return inFlightContextRef.current.promise
     }
 
     const currentRequest = ++requestId.current
-    if (!silent || !accessContextRef.current) {
+    if (
+      !silent ||
+      !accessContextRef.current ||
+      accessContextRef.current.user_id !== expectedUserId
+    ) {
       setAccessState('loading')
       setAuthError('')
     }
@@ -50,6 +89,16 @@ export function AuthProvider({ children }) {
     const runPromise = (async () => {
       try {
         const result = await authService.getAccessContext()
+        if (!shouldCommitAccessContext({
+          requestSeq: currentRequest,
+          latestRequestSeq: requestId.current,
+          isSigningOut: signingOutRef.current,
+          expectedUserId,
+          activeUserId: sessionRef.current?.user?.id || null,
+          resolvedUserId: result?.user_id || null,
+        })) {
+          return null
+        }
         if (!result || result.account_status !== 'ACTIVE' || !result.role) {
           throw new Error('Tài khoản chưa được kích hoạt hoặc chưa được cấp quyền. Vui lòng liên hệ cửa hàng.')
         }
@@ -57,32 +106,42 @@ export function AuthProvider({ children }) {
           ...result,
           permissions: Array.isArray(result.permissions) ? result.permissions : [],
         }
-        if (currentRequest === requestId.current) {
-          accessContextRef.current = normalized
-          setAccessContext(normalized)
-          setAccessState('ready')
-          setAuthError('')
-        }
+        accessContextRef.current = normalized
+        setAccessContext(normalized)
+        setAccessState('ready')
+        setAuthError('')
         return normalized
       } catch (error) {
-        if (currentRequest === requestId.current) {
-          const accountInactive = error.message?.startsWith('Tài khoản chưa được kích hoạt')
-          if (accountInactive || !silent || !accessContextRef.current) {
-            accessContextRef.current = null
-            setAccessContext(null)
-            setAccessState(accountInactive ? 'inactive' : 'error')
-            setAuthError(accountInactive
-              ? error.message
-              : 'Không thể xác minh quyền truy cập. Hãy thử lại hoặc đăng nhập lại.')
-          } else {
-            // Silent background poll hit a transient error: clear local UI only if session is no longer valid.
-            void supabase.auth.getSession().then(({ data }) => {
-              if (!data?.session && currentRequest === requestId.current) {
-                resetAuthState()
-                clearAuthStorage()
-              }
-            }).catch(() => {})
-          }
+        if (!shouldCommitAccessContext({
+          requestSeq: currentRequest,
+          latestRequestSeq: requestId.current,
+          isSigningOut: signingOutRef.current,
+          expectedUserId,
+          activeUserId: sessionRef.current?.user?.id || null,
+        })) {
+          return null
+        }
+        const accountInactive = error.message?.startsWith('Tài khoản chưa được kích hoạt')
+        if (
+          accountInactive ||
+          !silent ||
+          !accessContextRef.current ||
+          accessContextRef.current.user_id !== expectedUserId
+        ) {
+          accessContextRef.current = null
+          setAccessContext(null)
+          setAccessState(accountInactive ? 'inactive' : 'error')
+          setAuthError(accountInactive
+            ? error.message
+            : 'Không thể xác minh quyền truy cập. Hãy thử lại hoặc đăng nhập lại.')
+        } else {
+          // Silent background poll hit a transient error: clear local UI only if session is no longer valid.
+          void supabase.auth.getSession().then(({ data }) => {
+            if (!data?.session && currentRequest === requestId.current) {
+              resetAuthState()
+              clearAuthStorage()
+            }
+          }).catch(() => {})
         }
         throw error
       } finally {
@@ -92,7 +151,7 @@ export function AuthProvider({ children }) {
       }
     })()
 
-    inFlightContextRef.current = { userId, promise: runPromise }
+    inFlightContextRef.current = { userId: expectedUserId, promise: runPromise }
     return runPromise
   }, [resetAuthState])
 
@@ -103,20 +162,15 @@ export function AuthProvider({ children }) {
     try {
       const { data, error } = await supabase.auth.getSession()
       if (error) throw error
-      sessionRef.current = data.session
-      setSession(data.session)
-      if (!data.session) {
-        resetAuthState()
-        return null
-      }
-      setSessionState('authenticated')
+      const { hasSession } = applySessionUpdate(data.session)
+      if (!hasSession) return null
       return await refreshAccessContext({ silent: false, force: true })
     } catch (error) {
       setSessionState('error')
       setAuthError(error.message || 'Không thể khôi phục phiên đăng nhập. Vui lòng thử lại.')
       return null
     }
-  }, [refreshAccessContext, resetAuthState])
+  }, [applySessionUpdate, refreshAccessContext])
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) {
@@ -128,21 +182,10 @@ export function AuthProvider({ children }) {
     const subscription = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted || registeringRef.current) return
       if (!nextSession && signingOutRef.current) return
-      const previousUserId = sessionRef.current?.user?.id || null
-      sessionRef.current = nextSession
-      setSession(nextSession)
-      if (!nextSession) {
-        requestId.current += 1
-        resetAuthState()
-        return
-      }
-      setSessionState('authenticated')
-      const sameReadyUser = Boolean(
-        accessContextRef.current &&
-        accessContextRef.current.user_id === nextSession.user?.id &&
-        previousUserId === nextSession.user?.id,
-      )
-      const silent = event === 'TOKEN_REFRESHED' || sameReadyUser
+      const { hasSession, userChanged } = applySessionUpdate(nextSession)
+      if (!hasSession) return
+
+      const silent = !userChanged && event === 'TOKEN_REFRESHED'
       window.setTimeout(() => {
         if (mounted) void refreshAccessContext({ silent }).catch(() => {})
       }, 0)
@@ -151,14 +194,12 @@ export function AuthProvider({ children }) {
     void supabase.auth.getSession().then(async ({ data, error }) => {
       if (!mounted) return
       if (error) throw error
-      sessionRef.current = data.session
-      setSession(data.session)
-      if (!data.session) {
-        resetAuthState()
-        return
-      }
-      setSessionState('authenticated')
-      await refreshAccessContext({ silent: Boolean(accessContextRef.current) })
+      const { hasSession, userChanged } = applySessionUpdate(data.session)
+      if (!hasSession) return
+      await refreshAccessContext({
+        silent: !userChanged && Boolean(accessContextRef.current),
+        force: userChanged,
+      })
     }).catch((error) => {
       if (!mounted) return
       setSessionState('error')
@@ -169,7 +210,7 @@ export function AuthProvider({ children }) {
       if (event?.type === 'visibilitychange' && document.visibilityState !== 'visible') return
       if (event?.type === 'pageshow' && !event.persisted && !sessionRef.current) return
       void supabase.auth.getSession().then(({ data }) => {
-        if (!mounted) return
+        if (!mounted || signingOutRef.current) return
         if (!data?.session) {
           if (sessionRef.current || accessContextRef.current) {
             requestId.current += 1
@@ -178,16 +219,17 @@ export function AuthProvider({ children }) {
           }
           return
         }
-        sessionRef.current = data.session
-        setSession(data.session)
-        void refreshAccessContext({ silent: true }).catch(() => {})
+        const { userChanged } = applySessionUpdate(data.session)
+        void refreshAccessContext({ silent: !userChanged, force: userChanged }).catch(() => {})
       }).catch(() => {})
     }
 
     document.addEventListener('visibilitychange', verifyActiveSessionOnResume)
     window.addEventListener('pageshow', verifyActiveSessionOnResume)
     const refreshTimer = window.setInterval(() => {
-      if (sessionRef.current) void refreshAccessContext({ silent: true }).catch(() => {})
+      if (sessionRef.current && !signingOutRef.current) {
+        void refreshAccessContext({ silent: true }).catch(() => {})
+      }
     }, 60_000)
 
     return () => {
@@ -198,9 +240,14 @@ export function AuthProvider({ children }) {
       window.clearInterval(refreshTimer)
       requestId.current += 1
     }
-  }, [refreshAccessContext, resetAuthState])
+  }, [applySessionUpdate, refreshAccessContext, resetAuthState])
 
-  const signIn = useCallback(async (values) => authService.signIn(values), [])
+  const signIn = useCallback(async (values) => {
+    requestId.current += 1
+    clearResolvedAccess('idle')
+    return authService.signIn(values)
+  }, [clearResolvedAccess])
+
   const signUp = useCallback(async (values) => {
     registeringRef.current = true
     try {
@@ -234,7 +281,7 @@ export function AuthProvider({ children }) {
       try {
         await authService.signOut()
       } catch {
-        // Guarantee local session and tokens are cleared even if the remote logout call fails.
+        // Guarantee local tab session and tokens are cleared even if the remote logout call fails.
       } finally {
         resetAuthState()
         clearAuthStorage()
