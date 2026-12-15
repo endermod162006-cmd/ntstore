@@ -57,6 +57,74 @@ export async function setFavorite(userId, productId, selected) {
   if (result.error) throw result.error
 }
 
+export async function loadPublicStoreInfo() {
+  if (!isSupabaseConfigured || !supabase) {
+    return {
+      configured: false,
+      store: null,
+      settings: { contact_email: '', contact_phone: '', address_line: '', announcement: '' },
+      branches: [],
+      banners: [],
+    }
+  }
+
+  const { data: store, error: storeError } = await supabase
+    .from('stores')
+    .select('id, name, slug')
+    .eq('is_active', true)
+    .order('slug', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+  if (storeError) throw storeError
+  if (!store) {
+    return {
+      configured: true,
+      store: null,
+      settings: { contact_email: '', contact_phone: '', address_line: '', announcement: '' },
+      branches: [],
+      banners: [],
+    }
+  }
+
+  const [settingsResult, branchesResult, bannersResult] = await Promise.all([
+    supabase
+      .from('store_settings')
+      .select('contact_email, contact_phone, address_line, announcement, updated_at')
+      .eq('store_id', store.id)
+      .maybeSingle(),
+    supabase
+      .from('branches')
+      .select('id, code, name, address, phone, is_active, is_default_online, sort_order')
+      .eq('store_id', store.id)
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('banners')
+      .select('id, title, image_url, image_alt, target_url, sort_order')
+      .eq('store_id', store.id)
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true }),
+  ])
+
+  if (settingsResult.error) throw settingsResult.error
+  if (branchesResult.error) throw branchesResult.error
+  if (bannersResult.error) throw bannersResult.error
+
+  return {
+    configured: true,
+    store,
+    settings: settingsResult.data || {
+      contact_email: '',
+      contact_phone: '',
+      address_line: '',
+      announcement: '',
+    },
+    branches: branchesResult.data || [],
+    banners: bannersResult.data || [],
+  }
+}
+
 export async function loadStorefrontCatalog() {
   if (!isSupabaseConfigured || !supabase) throw new Error('Supabase chưa được cấu hình.')
 

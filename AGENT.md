@@ -112,8 +112,9 @@ Ma trận phản ánh đầy đủ cấu hình role/RLS/RPC và Edge Function hi
 3. Ưu tiên spacing theo bội số 8px, cùng hệ bo góc/typography, responsive Desktop/Tablet/Mobile.
 4. Có loading/empty/error/success/disabled states phù hợp. Trạng thái không chỉ thể hiện bằng màu.
 5. Form có label, error association, bàn phím và focus rõ; target độ tương phản WCAG AA.
-6. Không hiển thị Google/Apple hoặc tính năng thanh toán như đã bật khi chưa cấu hình thật.
+6. Không hiển thị Google/Apple hoặc phương thức thanh toán (Visa, Mastercard, MoMo) như đã bật khi chưa cấu hình thật; footer chỉ hiển thị COD và thông tin liên hệ/chi nhánh/tin tức từ `loadPublicStoreInfo()`.
 7. Dữ liệu demo phải gắn nhãn; không dùng để tạo số liệu quản lý hoặc quyết định tồn kho/đơn hàng.
+8. Nội dung 16 trang thông tin & chính sách ở footer lưu tại `frontend/src/data/footerPages.js` (`FOOTER_GROUPS`, `FOOTER_PAGES`) và hiển thị qua layout dùng chung `frontend/src/pages/FooterInfoPage.jsx`. Để thêm hoặc sửa một trang chính sách, chỉ cần cập nhật `FOOTER_GROUPS`/`FOOTER_PAGES` (`App.jsx` tự đăng ký route từ `getAllFooterPages()` và cập nhật tiêu đề trang qua `getFooterPageByPath()`), giữ đồng bộ với `COD`, chi nhánh, chat hỗ trợ, không dùng chữ "Đang cập nhật" hay thông tin bịa đặt và chạy `frontend/tests/footer-pages.test.js`.
 
 ## 8. Test và quy trình làm việc
 

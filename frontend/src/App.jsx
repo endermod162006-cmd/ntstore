@@ -12,6 +12,8 @@ import {
   Mail,
   MapPin,
   Menu,
+  MessageCircle,
+  Phone,
   Search,
   Shirt,
   ShoppingBag,
@@ -33,9 +35,11 @@ import AccountLayout from './layouts/AccountLayout'
 import ManagementLayout from './layouts/ManagementLayout'
 import { AccountDashboard } from './pages/WorkspacePages'
 import ChatPage from './pages/ChatPage'
+import FooterInfoPage from './pages/FooterInfoPage'
 import WorkspacePage from './pages/WorkspacePages'
+import { FOOTER_GROUPS, getAllFooterPages, getFooterPageByPath } from './data/footerPages'
 import { isSupabaseConfigured } from './services/supabaseClient'
-import { emptyProductsByCategory, loadFavoriteIds, loadStorefrontCatalog, setFavorite as saveFavorite } from './services/storefrontService'
+import { emptyProductsByCategory, loadFavoriteIds, loadPublicStoreInfo, loadStorefrontCatalog, setFavorite as saveFavorite } from './services/storefrontService'
 import { addCartItem, changeCartItem, loadCart, mergeGuestCartIntoCustomer } from './services/cartService'
 
 const heroSlides = [
@@ -98,12 +102,6 @@ function Logo({ onClick }) {
       <BrandLogoWordmark className="brand__wordmark" />
     </a>
   )
-}
-
-function SocialGlyph({ type }) {
-  if (type === 'facebook') return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.4 21v-8.2h2.8l.4-3.2h-3.2V7.5c0-.9.3-1.5 1.6-1.5h1.7V3.1c-.3 0-1.4-.1-2.6-.1-2.6 0-4.3 1.6-4.3 4.5v2.1H7v3.2h2.8V21h3.6Z" /></svg>
-  if (type === 'instagram') return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.3" y="3.3" width="17.4" height="17.4" rx="5" fill="none" stroke="currentColor" strokeWidth="1.8" /><circle cx="12" cy="12" r="4.1" fill="none" stroke="currentColor" strokeWidth="1.8" /><circle cx="17.7" cy="6.6" r="1.1" fill="currentColor" /></svg>
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.7 8.2a6.7 6.7 0 0 1-4-1.3v8.2a5.7 5.7 0 1 1-5.1-5.7v3.1a2.7 2.7 0 1 0 2.1 2.6V2.8h3.1a6.7 6.7 0 0 0 3.9 4v1.4Z" /></svg>
 }
 
 function SafeImage({ src, alt, className = '', loading = 'lazy', fetchPriority }) {
@@ -758,71 +756,102 @@ function CategoryCarousel({
   )
 }
 
-const footerGroups = [
-  { title: 'Hỗ trợ khách hàng', items: ['Trung tâm trợ giúp', 'Hướng dẫn mua hàng', 'Chính sách đổi trả', 'Chính sách bảo hành', 'Chính sách vận chuyển', 'Câu hỏi thường gặp'] },
-  { title: 'Thông tin cửa hàng', items: ['Về chúng tôi', 'Hệ thống cửa hàng', 'Tuyển dụng', 'Tin tức', 'Liên hệ'] },
-  { title: 'Chính sách', items: ['Chính sách bảo mật', 'Điều khoản sử dụng', 'Chính sách thanh toán', 'Chính sách giao hàng', 'Chính sách hoàn tiền'] },
-]
+function Footer({ isDemo, storeInfo, isAuthenticated, onHome }) {
+  const footerReveal = useRevealOnce({ threshold: 0, rootMargin: '0px 0px 80px 0px' })
+  const settings = storeInfo?.settings || {}
+  const branches = storeInfo?.branches || []
+  const contactAddress = String(settings.address_line || '').trim()
+  const contactEmail = String(settings.contact_email || '').trim()
+  const contactPhone = String(settings.contact_phone || '').trim()
+  const announcement = String(settings.announcement || '').trim()
+  const branchSummary = branches.map((branch) => branch.name).filter(Boolean).join(' · ')
 
-function NewsletterForm() {
-  const [email, setEmail] = useState('')
-  const [message, setMessage] = useState('')
-  const handleSubmit = (event) => {
-    event.preventDefault()
-    if (!event.currentTarget.reportValidity()) return
-    setMessage('Đây là bản xem trước; đăng ký email chưa được kết nối.')
-  }
-  return (
-    <form className="newsletter-form" onSubmit={handleSubmit}>
-      <label htmlFor="newsletter-email">Đăng ký nhận tin khuyến mãi</label>
-      <p>Nhận thông tin bộ sưu tập mới và ưu đãi từ T-clothes.</p>
-      <div className="newsletter-form__control">
-        <Mail size={17} aria-hidden="true" />
-        <input id="newsletter-email" type="email" name="email" required value={email} onChange={(event) => { setEmail(event.target.value); setMessage('') }} placeholder="Nhập email của bạn" />
-        <button className="button button--primary" type="submit">Đăng ký</button>
-      </div>
-      <p className="newsletter-status" role="status">{message}</p>
-    </form>
-  )
-}
-
-function Footer({ onDialog, isDemo }) {
-  const footerReveal = useRevealOnce({ threshold: 0.03, rootMargin: '0px 0px -20px 0px' })
   return (
     <footer ref={footerReveal.ref} className={`site-footer ${footerReveal.className}`}>
       <div className="footer-main page-container">
         <section className="footer-brand reveal-card" style={computeStaggerStyle(0)} aria-labelledby="footer-brand-title">
           <h2 id="footer-brand-title" className="sr-only">Thông tin thương hiệu</h2>
-          <Logo />
+          <Logo onClick={onHome} />
           <p>T-clothes — thời trang dễ phối cho mọi thành viên trong gia đình. Khám phá những lựa chọn cho mỗi ngày.</p>
           <ul className="contact-list">
-            <li><MapPin size={16} aria-hidden="true" /><span>Địa chỉ cửa hàng: Đang cập nhật</span></li>
-            <li><Mail size={16} aria-hidden="true" /><span>Email hỗ trợ: Đang cập nhật</span></li>
-            <li><span className="contact-phone" aria-hidden="true">☎</span><span>Hotline: Đang cập nhật</span></li>
+            {branches.length > 0 && (
+              <li>
+                <MapPin size={16} aria-hidden="true" />
+                <Link to="/he-thong-cua-hang">Chi nhánh: {branchSummary}</Link>
+              </li>
+            )}
+            {contactAddress && (
+              <li>
+                <MapPin size={16} aria-hidden="true" />
+                <span>{contactAddress}</span>
+              </li>
+            )}
+            {contactEmail && (
+              <li>
+                <Mail size={16} aria-hidden="true" />
+                <a href={`mailto:${contactEmail}`}>{contactEmail}</a>
+              </li>
+            )}
+            {contactPhone && (
+              <li>
+                <Phone size={16} aria-hidden="true" />
+                <a href={`tel:${contactPhone.replace(/\s+/g, '')}`}>{contactPhone}</a>
+              </li>
+            )}
+            <li>
+              <MessageCircle size={16} aria-hidden="true" />
+              <Link to="/account/messages">Chat Hỗ trợ T-clothes trực tuyến</Link>
+            </li>
           </ul>
-          <div className="social-list" aria-label="Kênh mạng xã hội">
-            <button type="button" aria-label="Facebook — đường dẫn đang cập nhật" onClick={() => onDialog({ type: 'social' })}><SocialGlyph type="facebook" /></button>
-            <button type="button" aria-label="Instagram — đường dẫn đang cập nhật" onClick={() => onDialog({ type: 'social' })}><SocialGlyph type="instagram" /></button>
-            <button type="button" aria-label="TikTok — đường dẫn đang cập nhật" onClick={() => onDialog({ type: 'social' })}><SocialGlyph type="tiktok" /></button>
+          <div className="footer-brand-actions" aria-label="Kênh thông tin cửa hàng">
+            <Link to="/he-thong-cua-hang" className="footer-channel-link">Hệ thống cửa hàng</Link>
+            <Link to="/lien-he" className="footer-channel-link">Kênh liên hệ</Link>
           </div>
         </section>
-        {footerGroups.map((group, index) => (
-          <nav className="footer-links reveal-card" style={computeStaggerStyle(index + 1, 5)} key={group.title} aria-label={group.title}>
+        {FOOTER_GROUPS.map((group, index) => (
+          <nav className="footer-links reveal-card" style={computeStaggerStyle(index + 1, 5)} key={group.key} aria-label={group.title}>
             <h2>{group.title}</h2>
-            <ul>{group.items.map((item) => <li key={item}><span title="Trang này chưa được triển khai">{item}<small>Đang cập nhật</small></span></li>)}</ul>
+            <ul>
+              {group.links.map((item) => (
+                <li key={item.path}>
+                  <Link to={item.path}>{item.label}</Link>
+                </li>
+              ))}
+            </ul>
           </nav>
         ))}
-        <section className="footer-checkout reveal-card" style={computeStaggerStyle(footerGroups.length + 1, 5)} aria-labelledby="checkout-title">
-          <h2 id="checkout-title">Thanh toán &amp; đăng ký</h2>
-          <p className="payment-caption">Phương thức dự kiến, chưa tích hợp thanh toán.</p>
-          <div className="payment-list" aria-label="Phương thức thanh toán dự kiến">
-            <span className="payment-logo payment-logo--visa">VISA</span><span className="payment-logo payment-logo--master"><i /><i /> <span>mastercard</span></span><span className="payment-logo payment-logo--cod">COD</span><span className="payment-logo payment-logo--momo">MoMo</span>
+        <section className="footer-checkout reveal-card" style={computeStaggerStyle(FOOTER_GROUPS.length + 1, 5)} aria-labelledby="checkout-title">
+          <h2 id="checkout-title">Thanh toán &amp; cập nhật</h2>
+          <p className="payment-caption">Phương thức đang áp dụng cho đơn đặt hàng trực tuyến:</p>
+          <div className="payment-list" aria-label="Phương thức thanh toán đang hỗ trợ">
+            <Link to="/chinh-sach-thanh-toan" className="payment-logo payment-logo--cod">
+              COD · Thanh toán khi nhận hàng
+            </Link>
           </div>
-          <NewsletterForm />
+          <div className="footer-updates-card">
+            <h3>Tin cửa hàng &amp; tài khoản</h3>
+            <p>
+              {announcement || 'Xem thông báo chính thức từ cửa hàng, theo dõi đơn COD hoặc đăng ký tài khoản mua sắm.'}
+            </p>
+            <div className="footer-updates-actions">
+              <Link className="button button--primary" to="/tin-tuc">Xem tin tức</Link>
+              <Link className="button button--outline" to={isAuthenticated ? '/account/orders' : '/dang-ky'}>
+                {isAuthenticated ? 'Đơn hàng của tôi' : 'Đăng ký tài khoản'}
+              </Link>
+            </div>
+          </div>
         </section>
       </div>
       <div className="footer-bottom">
-        <div className="page-container"><span>© {new Date().getFullYear()} T-clothes. Bảo lưu mọi quyền.</span><span>Thông tin pháp lý: Đang cập nhật</span>{isDemo && <span className="footer-demo-label">Website bản xem trước · Dữ liệu minh họa</span>}</div>
+        <div className="page-container">
+          <span>© {new Date().getFullYear()} T-clothes. Bảo lưu mọi quyền.</span>
+          <nav className="footer-bottom-links" aria-label="Liên kết pháp lý">
+            <Link to="/chinh-sach-bao-mat">Chính sách bảo mật</Link>
+            <Link to="/dieu-khoan-su-dung">Điều khoản sử dụng</Link>
+            <Link to="/chinh-sach-hoan-tien">Chính sách hoàn tiền</Link>
+          </nav>
+          {isDemo && <span className="footer-demo-label">Website bản xem trước · Dữ liệu minh họa</span>}
+        </div>
       </div>
     </footer>
   )
@@ -959,7 +988,6 @@ function AppDialog({
     cart: 'Giỏ hàng',
     favorites: 'Sản phẩm yêu thích',
     menu: 'Danh mục',
-    social: 'Kênh mạng xã hội',
     product: dialog?.product?.name || 'Thông tin sản phẩm',
   }
 
@@ -971,7 +999,6 @@ function AppDialog({
         {dialog?.type === 'product' && <ProductDialog product={dialog.product} canCart={canCart} onAddToCart={onAddToCart} addStatus={addStatus} />}
         {dialog?.type === 'cart' && <CartDialog items={cartItems} error={cartError} isDemo={isDemo} isAuthenticated={isAuthenticated} onQuantity={onCartQuantity} onCheckout={onCheckout} />}
         {dialog?.type === 'favorites' && <div className="favorite-dialog-list">{favoriteProducts.length ? favoriteProducts.map((product) => <div className="favorite-dialog-item" key={product.id}><SafeImage src={product.image} alt="" /><span>{product.name}</span><strong>{formatPrice(product.price)}</strong></div>) : <div className="dialog-message"><Heart aria-hidden="true" /><p>{isDemo ? 'Danh sách yêu thích mẫu sẽ mất khi tải lại trang.' : 'Bạn chưa lưu sản phẩm yêu thích nào.'}</p></div>}</div>}
-        {dialog?.type === 'social' && <div className="dialog-message"><Sparkles aria-hidden="true" /><p>Đường dẫn mạng xã hội của cửa hàng đang được cập nhật.</p></div>}
         {dialog?.type === 'menu' && (
           <nav className="drawer-nav" aria-label="Điều hướng nhanh">
             <DrawerCategoryMenu categoryTree={categoryTree} onClose={onClose} onCategoryNavigate={onCategoryNavigate} />
@@ -1100,8 +1127,10 @@ function RouteTitle() {
   const location = useLocation()
   useEffect(() => {
     const path = location.pathname
+    const footerPage = getFooterPageByPath(path)
     let title = 'T-clothes — Thời trang cho mọi khoảnh khắc'
-    if (path === '/dang-ky' || path === '/register') title = 'Đăng ký — T-clothes'
+    if (footerPage) title = `${footerPage.title} — T-clothes`
+    else if (path === '/dang-ky' || path === '/register') title = 'Đăng ký — T-clothes'
     else if (path === '/dang-nhap' || path === '/login') title = 'Đăng nhập — T-clothes'
     else if (path === '/quen-mat-khau' || path === '/forgot-password') title = 'Khôi phục mật khẩu — T-clothes'
     else if (path === '/reset-password') title = 'Đặt lại mật khẩu — T-clothes'
@@ -1114,6 +1143,7 @@ function RouteTitle() {
 
 function ShopLayout() {
   const auth = useAuth()
+  const location = useLocation()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [submittedQuery, setSubmittedQuery] = useState('')
@@ -1125,6 +1155,13 @@ function ShopLayout() {
   const [categoryTree, setCategoryTree] = useState(() => defaultCategoryTree)
   const [selectedSubcategoryByRoot, setSelectedSubcategoryByRoot] = useState({})
   const [storefrontBanners, setStorefrontBanners] = useState([])
+  const [storeInfo, setStoreInfo] = useState(() => ({
+    state: isSupabaseConfigured ? 'loading' : 'ready',
+    store: null,
+    settings: { contact_email: '', contact_phone: '', address_line: '', announcement: '' },
+    branches: [],
+    banners: [],
+  }))
   const [storefrontStoreId, setStorefrontStoreId] = useState(() => !isSupabaseConfigured && import.meta.env.DEV ? 'preview' : null)
   const [cart, setCart] = useState({ cartId: null, items: [] })
   const [cartError, setCartError] = useState('')
@@ -1156,6 +1193,20 @@ function ShopLayout() {
       })
       .catch(() => {
         if (active) setCatalogState('error')
+      })
+    loadPublicStoreInfo()
+      .then((info) => {
+        if (!active) return
+        setStoreInfo({
+          state: 'ready',
+          store: info.store,
+          settings: info.settings,
+          branches: info.branches,
+          banners: info.banners,
+        })
+      })
+      .catch(() => {
+        if (active) setStoreInfo((current) => ({ ...current, state: 'error' }))
       })
     return () => { active = false }
   }, [])
@@ -1219,8 +1270,18 @@ function ShopLayout() {
   }
   const submitSearch = (event) => {
     event.preventDefault()
-    setSubmittedQuery(query.trim())
-    if (query.trim()) document.getElementById('women')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    const trimmed = query.trim()
+    setSubmittedQuery(trimmed)
+    if (location.pathname !== '/') {
+      navigate('/')
+      if (trimmed) {
+        window.setTimeout(() => document.getElementById('women')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
+      } else {
+        window.scrollTo({ top: 0, behavior: 'auto' })
+      }
+      return
+    }
+    if (trimmed) document.getElementById('women')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
   const toggleFavorite = async (productId) => {
     const selected = !favoriteIds.has(productId)
@@ -1290,6 +1351,11 @@ function ShopLayout() {
     setSubmittedQuery('')
     setQuery('')
     selectSubcategoryFilter(id, filterNode)
+    if (location.pathname !== '/') {
+      navigate('/')
+      window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
+      return
+    }
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
   const navigateHome = (event) => {
@@ -1302,8 +1368,8 @@ function ShopLayout() {
     <>
       <a href="#main-content" className="skip-link">Bỏ qua điều hướng</a>
       <Header categoryTree={categoryTree} query={query} setQuery={setQuery} onSearch={submitSearch} favoriteCount={favoriteIds.size} cartCount={cartCount} onDialog={setDialog} onCategoryNavigate={navigateCategory} onNavigateAuth={navigateView} onAccountNavigate={navigateAccount} onHome={navigateHome} canFavorite={canFavorite} canCart={canCart} accountLabel={accountLabel} isAuthenticated={isAuthenticated} authRole={isAuthenticated ? auth.role : null} branchName={isAuthenticated ? auth.branchName : ''} needsBranchAssignment={isAuthenticated ? auth.needsBranchAssignment : false} />
-      <Outlet context={{ query, setQuery, submittedQuery, setSubmittedQuery, categoryTree, filteredByCategory, selectedSubcategoryByRoot, selectSubcategoryFilter, favoriteIds, toggleFavorite, setDialog, navigateCategory, canFavorite, catalogState, demoCatalog, favoriteError, storefrontBanners }} />
-      <Footer onDialog={setDialog} isDemo={demoCatalog} />
+      <Outlet context={{ query, setQuery, submittedQuery, setSubmittedQuery, categoryTree, filteredByCategory, selectedSubcategoryByRoot, selectSubcategoryFilter, favoriteIds, toggleFavorite, setDialog, navigateCategory, canFavorite, catalogState, demoCatalog, favoriteError, storefrontBanners, storeInfo }} />
+      <Footer isDemo={demoCatalog} storeInfo={storeInfo} isAuthenticated={isAuthenticated} onHome={navigateHome} />
       <SupportChatWidget suppressed={Boolean(dialog)} />
       <AppDialog dialog={dialog} onClose={() => setDialog(null)} categoryTree={categoryTree} onCategoryNavigate={navigateCategory} favoriteProducts={favoriteProducts} cartItems={cart.items} cartError={cartError || (cartLoading ? 'Đang tải giỏ hàng...' : '')} addStatus={addStatus && dialog?.product?.id && addStatus.id === dialog.product.id ? addStatus.message : ''} onCartQuantity={handleCartQuantity} onAddToCart={handleAddToCart} onCheckout={handleCheckout} onNavigateAuth={navigateView} onAccountNavigate={navigateAccount} onSignOut={handleStorefrontSignOut} isSigningOut={auth.isSigningOut} accountLabel={accountLabel} authRole={isAuthenticated ? auth.role : null} branchName={isAuthenticated ? auth.branchName : ''} needsBranchAssignment={isAuthenticated ? auth.needsBranchAssignment : false} isAuthenticated={isAuthenticated} canCart={canCart} isDemo={demoCatalog} />
     </>
@@ -1350,7 +1416,12 @@ export default function App() {
   return (
     <Routes>
       <Route element={<RouteTitle />}>
-        <Route element={<ShopLayout />}><Route index element={<StorefrontHome />} /></Route>
+        <Route element={<ShopLayout />}>
+          <Route index element={<StorefrontHome />} />
+          {getAllFooterPages().map((page) => (
+            <Route key={page.path} path={page.path.slice(1)} element={<FooterInfoPage page={page} />} />
+          ))}
+        </Route>
         <Route path="/dang-nhap" element={<AuthEntryRoute mode="login" />} />
         <Route path="/login" element={<AuthEntryRoute mode="login" />} />
         <Route path="/dang-ky" element={<AuthEntryRoute mode="register" />} />
