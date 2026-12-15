@@ -26,6 +26,7 @@ import { BrandLogoWordmark } from './components/BrandMark'
 import { RoleBadge } from './components/RoleBadge'
 import { SupportChatWidget } from './components/SupportChatWidget'
 import { computeStaggerStyle, useRevealOnce } from './utils/scrollReveal'
+import { HERO_AUTOPLAY_INTERVAL_MS, useHeroSlider } from './utils/heroSlider'
 import { categoryTree as defaultCategoryTree, formatPrice, formatSold, productsByCategory } from './data/products'
 import { productMatchesCategoryFilter } from './data/categories'
 import { AuthLoadingState, ProtectedRoute } from './auth/ProtectedRoute'
@@ -398,69 +399,223 @@ function Header({
   )
 }
 
-function HeroSlider({ onCategoryNavigate, isDemo, banners = [] }) {
-  const [activeIndex, setActiveIndex] = useState(0)
-  const touchStart = useRef(null)
+function HeroSliderShowcase({ slides, ariaLabel, isManaged = false }) {
+  const slider = useHeroSlider(slides.length, HERO_AUTOPLAY_INTERVAL_MS)
   const heroReveal = useRevealOnce({ threshold: 0.01, rootMargin: '0px' })
-  if (banners.length) return <ManagedBannerSlider banners={banners} />
-  const current = heroSlides[activeIndex]
-  const move = (direction) => setActiveIndex((index) => (index + direction + heroSlides.length) % heroSlides.length)
-  const secondaryCategory = current.category === 'kids' ? 'baby' : current.category === 'baby' ? 'kids' : current.category
-  const secondaryLabel = current.category === 'kids' ? 'Đồ sơ sinh' : current.category === 'baby' ? 'Thời trang trẻ em' : 'Gợi ý cho bạn'
+  const current = slides[slider.activeIndex]
+  const hasMultiple = slides.length > 1
+
+  if (!current) return null
 
   return (
     <section
       ref={heroReveal.ref}
-      className={`hero hero--${current.tone} ${heroReveal.className}`}
+      className={`hero-slider ${isManaged ? 'hero-slider--managed' : ''} ${heroReveal.className}`}
       aria-roledescription="carousel"
-      aria-label="Bộ sưu tập nổi bật"
-      onTouchStart={(event) => { touchStart.current = event.changedTouches[0].clientX }}
-      onTouchEnd={(event) => {
-        if (touchStart.current === null) return
-        const delta = event.changedTouches[0].clientX - touchStart.current
-        if (Math.abs(delta) > 48) move(delta < 0 ? 1 : -1)
-        touchStart.current = null
-      }}
+      aria-label={ariaLabel}
+      {...slider.containerProps}
     >
-      <div className="hero__inner page-container">
-        <div className="hero__copy reveal-card" style={computeStaggerStyle(0)} key={current.title}>
-          <p className="eyebrow"><span className="eyebrow__dot" />{current.eyebrow}</p>
-          <h1>{current.title}</h1>
-          <p className="hero__description">{current.description}</p>
-          <div className="hero__actions">
-            <a className="button button--primary" href={`#${current.category}`} onClick={(event) => onCategoryNavigate(event, current.category)}>{current.primary}<ArrowRight size={18} aria-hidden="true" /></a>
-            <a className="button button--outline" href={`#${secondaryCategory}`} onClick={(event) => onCategoryNavigate(event, secondaryCategory)}>{current.secondary}</a>
+      <div className={`hero-slider__frame reveal-card ${hasMultiple ? '' : 'hero-slider__frame--single'}`} style={computeStaggerStyle(0)}>
+        {hasMultiple && (
+          <button
+            className="hero-arrow hero-arrow--left"
+            type="button"
+            aria-label={isManaged ? 'Banner trước' : 'Slide trước'}
+            onClick={() => slider.move(-1)}
+          >
+            <ArrowLeft aria-hidden="true" />
+          </button>
+        )}
+
+        <div
+          className="hero-viewport"
+          tabIndex={hasMultiple ? 0 : undefined}
+          aria-label="Trình chiếu nổi bật; nhấn phím mũi tên trái hoặc phải để chuyển thẻ"
+        >
+          <div
+            className="hero-track"
+            style={{ transform: `translate3d(-${slider.activeIndex * 100}%, 0, 0)` }}
+          >
+            {slides.map((slide, index) => {
+              const isActive = index === slider.activeIndex
+              const HeadingTag = isActive ? 'h1' : 'h2'
+              return (
+                <div
+                  key={slide.id}
+                  className="hero-slide"
+                  role="group"
+                  aria-roledescription="slide"
+                  aria-label={`${index + 1} / ${slides.length}: ${slide.title}`}
+                  aria-hidden={!isActive}
+                >
+                  <article className={`hero-card hero-card--${slide.tone} ${isActive ? 'is-active' : 'is-inactive'}`}>
+                    <div className="hero-card__body">
+                      <div className="hero-card__copy">
+                        <p className="eyebrow">
+                          <span className="eyebrow__dot" />
+                          <span>{slide.eyebrow}</span>
+                        </p>
+                        <HeadingTag className="hero-card__title" title={slide.title}>
+                          {slide.title}
+                        </HeadingTag>
+                        <p className="hero-card__description" title={slide.description}>
+                          {slide.description}
+                        </p>
+                      </div>
+                      <div className="hero-card__actions">
+                        {slide.isInternalRoute ? (
+                          <Link
+                            className="button button--primary"
+                            to={slide.primaryHref}
+                            tabIndex={isActive ? undefined : -1}
+                          >
+                            <span>{slide.primaryLabel}</span>
+                            <ArrowRight size={17} aria-hidden="true" />
+                          </Link>
+                        ) : (
+                          <a
+                            className="button button--primary"
+                            href={slide.primaryHref}
+                            tabIndex={isActive ? undefined : -1}
+                            onClick={slide.onPrimaryClick}
+                          >
+                            <span>{slide.primaryLabel}</span>
+                            <ArrowRight size={17} aria-hidden="true" />
+                          </a>
+                        )}
+                        {slide.secondaryLabel && (
+                          <a
+                            className="button button--outline"
+                            href={slide.secondaryHref}
+                            tabIndex={isActive ? undefined : -1}
+                            onClick={slide.onSecondaryClick}
+                          >
+                            {slide.secondaryLabel}
+                          </a>
+                        )}
+                      </div>
+                      {slide.demoNote && <p className="hero__demo-note">{slide.demoNote}</p>}
+                    </div>
+
+                    <div className="hero-card__media">
+                      <SafeImage
+                        className="hero-card__image"
+                        src={slide.image}
+                        alt={slide.alt}
+                        loading="eager"
+                        fetchPriority={index === 0 ? 'high' : undefined}
+                      />
+                    </div>
+                  </article>
+                </div>
+              )
+            })}
           </div>
-          {isDemo && <p className="hero__demo-note">Bộ sưu tập và sản phẩm đang hiển thị là dữ liệu minh họa.</p>}
         </div>
-        <div className="hero__art" aria-hidden="true">
-          <div className="hero__halo" />
-          <SafeImage key={current.category} className="hero__image" src={current.image} alt={current.alt} loading="eager" fetchPriority="high" />
-          <div className="hero__floating hero__floating--top reveal-card" style={computeStaggerStyle(1)}><Sparkles size={16} /><span>Phong cách<br /><strong>mỗi ngày</strong></span></div>
-          <div className="hero__floating hero__floating--bottom reveal-card" style={computeStaggerStyle(2)}><span className="hero__floating-dot" /><span>Chọn đồ dễ phối<br /><strong>cho cả nhà</strong></span></div>
-        </div>
+
+        {hasMultiple && (
+          <button
+            className="hero-arrow hero-arrow--right"
+            type="button"
+            aria-label={isManaged ? 'Banner tiếp theo' : 'Slide tiếp theo'}
+            onClick={() => slider.move(1)}
+          >
+            <ArrowRight aria-hidden="true" />
+          </button>
+        )}
+
+        {hasMultiple && (
+          <div className="hero-slider__footer">
+            <div className="hero-dots" role="group" aria-label={isManaged ? 'Chọn banner' : 'Chọn slide'}>
+              {slides.map((slide, index) => (
+                <button
+                  key={slide.id}
+                  type="button"
+                  className={`hero-dot ${index === slider.activeIndex ? 'is-active' : ''}`}
+                  aria-label={`${isManaged ? 'Banner' : 'Slide'} ${index + 1}: ${slide.eyebrow}`}
+                  aria-pressed={index === slider.activeIndex}
+                  onClick={() => slider.goTo(index)}
+                />
+              ))}
+            </div>
+            <div className="hero-slider__meta" aria-hidden="true">
+              <span className="hero-counter">
+                {String(slider.activeIndex + 1).padStart(2, '0')} / {String(slides.length).padStart(2, '0')}
+              </span>
+              <span className={`hero-autoplay-badge ${slider.isAutoplayPaused ? 'is-paused' : ''}`}>
+                {slider.prefersReducedMotion
+                  ? 'Giảm chuyển động'
+                  : slider.isAutoplayPaused
+                    ? 'Đang tạm dừng'
+                    : 'Tự chuyển 5s'}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
-      <button className="hero-arrow hero-arrow--left" type="button" aria-label="Slide trước" onClick={() => move(-1)}><ArrowLeft aria-hidden="true" /></button>
-      <button className="hero-arrow hero-arrow--right" type="button" aria-label="Slide tiếp theo" onClick={() => move(1)}><ArrowRight aria-hidden="true" /></button>
-      <div className="hero-dots" role="group" aria-label="Chọn slide">
-        {heroSlides.map((slide, index) => <button key={slide.category} type="button" className={index === activeIndex ? 'is-active' : ''} aria-label={`Slide ${index + 1}: ${slide.eyebrow}`} aria-pressed={index === activeIndex} onClick={() => setActiveIndex(index)} />)}
-      </div>
-      <span className="sr-only" aria-live="polite">Slide {activeIndex + 1} trên {heroSlides.length}: {current.title}</span>
+
+      <span className="sr-only" aria-live="polite">
+        {isManaged ? 'Banner' : 'Slide'} {slider.activeIndex + 1} trên {slides.length}: {current.title}
+      </span>
     </section>
   )
 }
 
-function ManagedBannerSlider({ banners }) {
-  const [activeIndex, setActiveIndex] = useState(0)
-  const touchStart = useRef(null)
-  const heroReveal = useRevealOnce({ threshold: 0.01, rootMargin: '0px' })
-  const current = banners[activeIndex % banners.length]
-  const move = (direction) => setActiveIndex((index) => (index + direction + banners.length) % banners.length)
-  return <section ref={heroReveal.ref} className={`hero hero--managed ${heroReveal.className}`} aria-roledescription="carousel" aria-label="Banner cửa hàng" onTouchStart={(event) => { touchStart.current = event.changedTouches[0].clientX }} onTouchEnd={(event) => { if (touchStart.current === null) return; const delta = event.changedTouches[0].clientX - touchStart.current; if (Math.abs(delta) > 48) move(delta < 0 ? 1 : -1); touchStart.current = null }}>
-    <div className="hero__inner page-container"><div className="hero__copy reveal-card" style={computeStaggerStyle(0)} key={current.id}><p className="eyebrow"><span className="eyebrow__dot" />BỘ SƯU TẬP NỔI BẬT</p><h1>{current.title}</h1><p className="hero__description">Khám phá lựa chọn thời trang mới từ T-clothes.</p><div className="hero__actions"><a className="button button--primary" href={current.target_url || '#women'}>Khám phá ngay <ArrowRight size={18} aria-hidden="true" /></a></div></div><div className="hero__art"><SafeImage className="hero__image" src={current.image_url} alt={current.image_alt || current.title} loading="eager" fetchPriority="high" /></div></div>
-    {banners.length > 1 && <><button className="hero-arrow hero-arrow--left" type="button" aria-label="Banner trước" onClick={() => move(-1)}><ArrowLeft aria-hidden="true" /></button><button className="hero-arrow hero-arrow--right" type="button" aria-label="Banner tiếp theo" onClick={() => move(1)}><ArrowRight aria-hidden="true" /></button><div className="hero-dots" role="group" aria-label="Chọn banner">{banners.map((banner, index) => <button key={banner.id} type="button" className={index === activeIndex ? 'is-active' : ''} aria-label={`Banner ${index + 1}: ${banner.title}`} aria-pressed={index === activeIndex} onClick={() => setActiveIndex(index)} />)}</div></>}
-    <span className="sr-only" aria-live="polite">Banner {activeIndex + 1} trên {banners.length}: {current.title}</span>
-  </section>
+function HeroSlider({ onCategoryNavigate, isDemo, banners = [] }) {
+  const normalizedSlides = useMemo(
+    () => heroSlides.map((slide) => {
+      const secondaryCategory = slide.category === 'kids' ? 'baby' : slide.category === 'baby' ? 'kids' : slide.category
+      return {
+        id: slide.category,
+        eyebrow: slide.eyebrow,
+        title: slide.title,
+        description: slide.description,
+        image: slide.image,
+        alt: slide.alt,
+        tone: slide.tone,
+        primaryLabel: slide.primary,
+        primaryHref: `#${slide.category}`,
+        onPrimaryClick: (event) => onCategoryNavigate(event, slide.category),
+        secondaryLabel: slide.secondary,
+        secondaryHref: `#${secondaryCategory}`,
+        onSecondaryClick: (event) => onCategoryNavigate(event, secondaryCategory),
+        demoNote: isDemo ? 'Bộ sưu tập và sản phẩm đang hiển thị là dữ liệu minh họa.' : '',
+      }
+    }),
+    [isDemo, onCategoryNavigate],
+  )
+
+  if (banners.length) {
+    return <ManagedBannerSlider banners={banners} onCategoryNavigate={onCategoryNavigate} />
+  }
+
+  return <HeroSliderShowcase slides={normalizedSlides} ariaLabel="Bộ sưu tập nổi bật" />
+}
+
+function ManagedBannerSlider({ banners, onCategoryNavigate }) {
+  const normalizedBanners = useMemo(
+    () => banners.map((banner) => {
+      const targetUrl = String(banner.target_url || '#women').trim()
+      const isHashCategory = targetUrl.startsWith('#') && targetUrl.length > 1
+      const isInternalRoute = targetUrl.startsWith('/')
+      return {
+        id: banner.id,
+        eyebrow: 'BỘ SƯU TẬP NỔI BẬT',
+        title: banner.title,
+        description: banner.subtitle || banner.description || 'Khám phá lựa chọn thời trang mới từ T-clothes.',
+        image: banner.image_url,
+        alt: banner.image_alt || banner.title,
+        tone: 'managed',
+        primaryLabel: 'Khám phá ngay',
+        primaryHref: targetUrl,
+        isInternalRoute,
+        onPrimaryClick: isHashCategory ? (event) => onCategoryNavigate?.(event, targetUrl.slice(1)) : undefined,
+      }
+    }),
+    [banners, onCategoryNavigate],
+  )
+
+  return <HeroSliderShowcase slides={normalizedBanners} ariaLabel="Banner cửa hàng" isManaged />
 }
 
 function ProductCard({ product, isFavorite, onFavorite, onPreview, canFavorite, revealIndex = 0 }) {
